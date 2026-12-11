@@ -4,6 +4,7 @@
 import 'dart:ffi';
 import 'dart:ui' as ui;
 import 'package:ffi/ffi.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 
 final class _Rect extends Struct {
   @Int32()
@@ -19,9 +20,9 @@ final class _Rect extends Struct {
   external int bottom;
 }
 
-/// Kích thước vùng làm việc (work area) = màn hình trừ Taskbar.
-/// Trả về Size theo logical px (đã chia devicePixelRatio). Fallback: display size - 48px taskbar.
-ui.Size getWorkAreaSize() {
+/// Vùng làm việc (work area) = màn hình trừ Taskbar, kèm góc trên-trái của vùng đó.
+/// Trả về Size/Offset theo logical px (đã chia devicePixelRatio).
+({ui.Size size, ui.Offset position}) getWorkAreaRect() {
   try {
     final user32 = DynamicLibrary.open('user32.dll');
     // SystemParametersInfoW(SPI_GETWORKAREA = 0x002F, 0, &rect, 0)
@@ -34,12 +35,16 @@ ui.Size getWorkAreaSize() {
     try {
       final ok = fn(0x002F, 0, rect, 0);
       if (ok != 0 && rect.ref.right > rect.ref.left) {
-        final w = (rect.ref.right - rect.ref.left).toDouble();
-        final h = (rect.ref.bottom - rect.ref.top).toDouble();
         final dpr = ui.PlatformDispatcher.instance.views.isNotEmpty
             ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
             : 1.0;
-        return ui.Size(w / dpr, h / dpr);
+        return (
+          size: ui.Size(
+            (rect.ref.right - rect.ref.left) / dpr,
+            (rect.ref.bottom - rect.ref.top) / dpr,
+          ),
+          position: ui.Offset(rect.ref.left / dpr, rect.ref.top / dpr),
+        );
       }
     } finally {
       calloc.free(rect);
@@ -50,9 +55,37 @@ ui.Size getWorkAreaSize() {
   final view = ui.PlatformDispatcher.instance.views.isNotEmpty
       ? ui.PlatformDispatcher.instance.views.first
       : null;
-  if (view == null) return const ui.Size(1280, 720);
+  if (view == null) {
+    return (size: const ui.Size(1280, 720), position: ui.Offset.zero);
+  }
   final dpr = view.devicePixelRatio;
-  return ui.Size(view.physicalSize.width / dpr, view.physicalSize.height / dpr - 48);
+  return (
+    size: ui.Size(view.physicalSize.width / dpr, view.physicalSize.height / dpr - 48),
+    position: ui.Offset.zero,
+  );
+}
+
+/// Kích thước vùng làm việc (work area) = màn hình trừ Taskbar.
+ui.Size getWorkAreaSize() => getWorkAreaRect().size;
+
+/// Thông tin vùng hiển thị khả dụng của màn hình chính:
+/// - Ưu tiên `screenRetriever.getPrimaryDisplay()` -> visibleSize/visiblePosition
+///   (visibleSize ĐÃ trừ Taskbar, khác `size` là toàn bộ màn hình).
+/// - Fallback: Win32 SPI_GETWORKAREA.
+Future<({ui.Size visibleSize, ui.Offset visiblePosition})> getVisibleDisplay() async {
+  try {
+    final display = await screenRetriever.getPrimaryDisplay();
+    if (display != null && display.visibleSize != null) {
+      return (
+        visibleSize: display.visibleSize!,
+        visiblePosition: display.visiblePosition ?? ui.Offset.zero,
+      );
+    }
+  } catch (_) {
+    // Fallback bên dưới
+  }
+  final rect = getWorkAreaRect();
+  return (visibleSize: rect.size, visiblePosition: rect.position);
 }
 
 /// Dung lượng trống (bytes) của root ổ đĩa, VD "C:\\". Trả về null nếu lỗi.

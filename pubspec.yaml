@@ -41,6 +41,9 @@ dependencies:
   # Quản lý cửa sổ Windows (border, maximize, v.v.)
   window_manager: ^0.4.1
 
+  # Lấy kích thước vùng hiển thị khả dụng (visibleSize đã trừ Taskbar) + vị trí màn hình
+  screen_retriever: ^0.2.0
+
   # Win32 API interop cho Windows-specific features
   win32: ^5.1.1
 

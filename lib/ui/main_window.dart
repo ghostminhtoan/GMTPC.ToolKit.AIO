@@ -81,8 +81,21 @@ class _MainWindowState extends State<MainWindow> {
   int _selectedWindowsSubTab = 0;
   final Map<String, bool> _checked = {};
 
-  double _scaleFactor = 1.2;
+  double _scaleFactor = 1.0; // mặc định 100% để hiển thị toàn bộ checkbox
   bool _darkThemeWindows = false;
+
+  // Keys đo chiều cao thật của từng khối để resize cửa sổ vừa khít nội dung
+  final GlobalKey _headerKey = GlobalKey();
+  final GlobalKey _tabsBlockKey = GlobalKey();
+  final GlobalKey _tabsRowKey = GlobalKey();
+  final GlobalKey _commandKey = GlobalKey();
+  final GlobalKey _footerKey = GlobalKey();
+  final GlobalKey _normalCardKey = GlobalKey();
+  final GlobalKey _subCardKey = GlobalKey();
+
+  Size? _visibleSize;
+  Offset _visiblePosition = Offset.zero;
+  bool _fitting = false;
 
   bool _isDownloading = false;
   bool _paused = false;
@@ -116,7 +129,18 @@ class _MainWindowState extends State<MainWindow> {
     _buildText = _makeBuildText();
     _initDrives();
     _initRust();
+    _initVisible();
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+  }
+
+  Future<void> _initVisible() async {
+    try {
+      final visible = await getVisibleDisplay();
+      _visibleSize = visible.visibleSize;
+      _visiblePosition = visible.visiblePosition;
+    } catch (_) {
+      _visibleSize = getWorkAreaSize();
+    }
   }
 
   String _makeBuildText() {
@@ -209,38 +233,106 @@ class _MainWindowState extends State<MainWindow> {
     return AppCatalog.byCategory(_mainTabs[_selectedTab]);
   }
 
-  double _cellHeight(AppItem item) =>
-      item.subActionLabel != null ? _rowH + _subRowH : _rowH;
+  double? _heightOf(GlobalKey key) => key.currentContext?.size?.height;
+  double? _widthOf(GlobalKey key) => key.currentContext?.size?.width;
 
-  /// Chiều cao lưới (chưa nhân scale), gồm padding + khoảng cách hàng.
-  double _gridHeight(List<AppItem> items) {
-    if (items.isEmpty) return 56;
+  /// Chiều cao lưới theo số đo thật của card (fallback theo hằng số thiết kế).
+  double _measuredGridHeight(List<AppItem> items) {
+    if (items.isEmpty) return d(56);
+    final normalH = _heightOf(_normalCardKey) ?? d(_rowH);
+    final subH = _heightOf(_subCardKey) ?? d(_rowH + _subRowH);
     var total = 0.0;
+    var rows = 0;
     for (var i = 0; i < items.length; i += _cols) {
+      rows++;
       final rowItems = items.skip(i).take(_cols);
-      total += rowItems.map(_cellHeight).reduce(math.max);
-      if (i + _cols < items.length) total += 8;
+      total += rowItems.any((e) => e.subActionLabel != null) ? subH : normalH;
     }
-    return total + 16; // padding trên/dưới
+    total += (rows - 1) * d(8); // runSpacing
+    return total + d(16) + d(3); // padding cuộn + viền khung vàng
   }
 
+  /// Đo chiều cao THẬT của toàn bộ nội dung (header/tab/command/footer/card)
+  /// rồi resize cửa sổ để hiển thị 100% checkbox. Chỉ khi chạm trần
+  /// visibleSize (đã trừ Taskbar) mới giữ nguyên khung và cuộn trong lưới.
+  /// Giữ nguyên vị trí neo hiện tại, chỉ dịch lên/trái nếu đáy/phải tràn
+  /// ra khỏi vùng hiển thị.
   Future<void> _autoFitWindow() async {
-    if (!mounted) return;
+    if (!mounted || _fitting) return;
+    _fitting = true;
     try {
-      final work = getWorkAreaSize();
+      if (_visibleSize == null) {
+        final visible = await getVisibleDisplay();
+        _visibleSize = visible.visibleSize;
+        _visiblePosition = visible.visiblePosition;
+      }
+      final visible = _visibleSize ?? const Size(1280, 720);
       final items = _currentTabItems();
-      final contentH = _headerH +
-          _tabH +
-          (_isWindowsTab ? _subTabH : 0) +
-          _gridHeight(items) +
-          (_isSysInfoTab ? 0 : _commandH + _footerH) +
-          24; // khoảng cách giữa các panel
-      final targetW = (_designWidth * _scaleFactor).clamp(560.0, work.width);
-      final targetH = (contentH * _scaleFactor + _chromeH)
-          .clamp(420.0, work.height);
+
+      final headerH = _heightOf(_headerKey) ?? d(_headerH);
+      final tabsBlockH = _heightOf(_tabsBlockKey) ??
+          d(_tabH + (_isWindowsTab ? _subTabH + 4 : 0));
+      final commandH = _isSysInfoTab ? 0.0 : (_heightOf(_commandKey) ?? d(_commandH));
+      final footerH = _isSysInfoTab ? 0.0 : (_heightOf(_footerKey) ?? d(_footerH));
+      final gridH = _measuredGridHeight(items);
+
+      // header + khoảng cách d(8) + padding panel d(8)*2 + tabs + gap d(6)
+      // + lưới + command + footer
+      final neededContentH = headerH +
+          d(8) +
+          d(16) +
+          tabsBlockH +
+          d(6) +
+          gridH +
+          commandH +
+          footerH;
+
+      // Phần khung cửa sổ (title bar + viền): đo từ kích thước cửa sổ thật
+      var chromeH = _chromeH;
+      var chromeW = 16.0;
+      try {
+        final winSize = await windowManager.getSize();
+        final body = MediaQuery.of(context).size;
+        if (winSize.height > 0) {
+          chromeH = (winSize.height - body.height).clamp(24.0, 90.0);
+        }
+        if (winSize.width > 0) {
+          chromeW = (winSize.width - body.width).clamp(0.0, 40.0);
+        }
+      } catch (_) {}
+
+      final tabsNaturalW = _widthOf(_tabsRowKey) ?? 0;
+      final neededContentW = math.max(
+        _designWidth * _scaleFactor,
+        tabsNaturalW + d(32),
+      );
+
+      final targetW =
+          (neededContentW + chromeW).clamp(560.0, visible.width);
+      final targetH =
+          (neededContentH + chromeH).clamp(420.0, visible.height);
+
       await windowManager.setSize(Size(targetW, targetH));
+
+      // Giữ neo hiện tại; chỉ dịch khi tràn khỏi vùng hiển thị khả dụng
+      try {
+        final pos = await windowManager.getPosition();
+        var x = pos.dx;
+        var y = pos.dy;
+        final maxX = _visiblePosition.dx + visible.width - targetW;
+        final maxY = _visiblePosition.dy + visible.height - targetH;
+        if (x > maxX) x = maxX;
+        if (y > maxY) y = maxY;
+        if (x < _visiblePosition.dx) x = _visiblePosition.dx;
+        if (y < _visiblePosition.dy) y = _visiblePosition.dy;
+        if (x != pos.dx || y != pos.dy) {
+          await windowManager.setPosition(Offset(x, y));
+        }
+      } catch (_) {}
     } catch (_) {
       // Bỏ qua lỗi resize (không chặn UI)
+    } finally {
+      _fitting = false;
     }
   }
 
@@ -461,8 +553,9 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  Widget _panel({required Widget child}) {
+  Widget _panel({required Widget child, Key? key}) {
     return Container(
+      key: key,
       margin: EdgeInsets.symmetric(horizontal: d(8)),
       decoration: BoxDecoration(
         color: panelDark,
@@ -475,6 +568,7 @@ class _MainWindowState extends State<MainWindow> {
   // ----- Header -----
   Widget _buildHeader() {
     return _panel(
+      key: _headerKey,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(10)),
         child: Column(
@@ -534,12 +628,32 @@ class _MainWindowState extends State<MainWindow> {
                 SizedBox(width: d(4)),
                 _smallBtn('+', onPressed: _zoomIn, width: d(26)),
                 SizedBox(width: d(22)),
-                Transform.scale(
-                  scale: _scaleFactor.clamp(0.8, 1.3),
-                  child: Switch(
-                    value: _darkThemeWindows,
-                    onChanged: (v) => setState(() => _darkThemeWindows = v),
-                    activeColor: accentBlue,
+                // Toggle tự vẽ (kích thước scale tuyến tính, không bị chiều cao
+                // tối thiểu mặc định của Switch phá vỡ phép đo auto-fit)
+                GestureDetector(
+                  onTap: () =>
+                      setState(() => _darkThemeWindows = !_darkThemeWindows),
+                  child: Container(
+                    width: d(36),
+                    height: d(20),
+                    padding: EdgeInsets.all(d(3)),
+                    alignment: _darkThemeWindows
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    decoration: BoxDecoration(
+                      color: _darkThemeWindows
+                          ? accentBlue
+                          : const Color(0xFF3A3A3A),
+                      borderRadius: BorderRadius.circular(d(10)),
+                    ),
+                    child: Container(
+                      width: d(14),
+                      height: d(14),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   ),
                 ),
                Column(
@@ -604,6 +718,8 @@ class _MainWindowState extends State<MainWindow> {
           foregroundColor: textLight,
           shadowColor: Colors.transparent,
           elevation: 0,
+          minimumSize: const Size(0, 0),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(horizontal: d(8)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(d(4)),
@@ -623,11 +739,22 @@ class _MainWindowState extends State<MainWindow> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTabRow(_mainTabs, _selectedTab, _selectTab),
-            if (_isWindowsTab) ...[
-              SizedBox(height: d(4)),
-              _buildTabRow(_windowsSubTabs, _selectedWindowsSubTab, _selectWindowsSubTab),
-            ],
+            Container(
+              key: _tabsBlockKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildTabRow(_mainTabs, _selectedTab, _selectTab,
+                      rowKey: _tabsRowKey),
+                  if (_isWindowsTab) ...[
+                    SizedBox(height: d(4)),
+                    _buildTabRow(_windowsSubTabs, _selectedWindowsSubTab,
+                        _selectWindowsSubTab),
+                  ],
+                ],
+              ),
+            ),
             SizedBox(height: d(6)),
             Expanded(child: _buildGridFrame()),
           ],
@@ -636,12 +763,18 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  Widget _buildTabRow(List<String> tabs, int selected, ValueChanged<int> onTap) {
+  Widget _buildTabRow(
+    List<String> tabs,
+    int selected,
+    ValueChanged<int> onTap, {
+    Key? rowKey,
+  }) {
     return SizedBox(
       height: d(30),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
+          key: rowKey,
           children: [
             for (var i = 0; i < tabs.length; i++) ...[
               if (i > 0) SizedBox(width: d(3)),
@@ -714,6 +847,16 @@ class _MainWindowState extends State<MainWindow> {
         child: Text('Chưa có nội dung', style: TextStyle(color: textLight)),
       );
     }
+    // Card đầu tiên mỗi loại được gắn key để đo chiều cao thật khi auto-fit
+    String? firstNormalId;
+    String? firstSubId;
+    for (final it in items) {
+      if (it.subActionLabel != null) {
+        firstSubId ??= it.id;
+      } else {
+        firstNormalId ??= it.id;
+      }
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final spacing = d(8);
@@ -725,7 +868,17 @@ class _MainWindowState extends State<MainWindow> {
             runSpacing: spacing,
             children: [
               for (final item in items)
-                SizedBox(width: cellW, child: _buildAppCard(item)),
+                SizedBox(
+                  width: cellW,
+                  child: _buildAppCard(
+                    item,
+                    cardKey: item.id == firstSubId
+                        ? _subCardKey
+                        : item.id == firstNormalId
+                            ? _normalCardKey
+                            : null,
+                  ),
+                ),
             ],
           ),
         );
@@ -733,9 +886,10 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  Widget _buildAppCard(AppItem item) {
+  Widget _buildAppCard(AppItem item, {Key? cardKey}) {
     final checked = _checked[item.id] ?? false;
     return Container(
+      key: cardKey,
       padding: EdgeInsets.symmetric(horizontal: d(6), vertical: d(5)),
       decoration: BoxDecoration(
         color: const Color(0xFF1E1E1E),
@@ -772,6 +926,8 @@ class _MainWindowState extends State<MainWindow> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: textLight,
                   side: const BorderSide(color: borderGray),
+                  minimumSize: const Size(0, 0),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(d(4)),
@@ -810,6 +966,7 @@ class _MainWindowState extends State<MainWindow> {
   // ----- Command bar -----
   Widget _buildCommandBar() {
     return Padding(
+      key: _commandKey,
       padding: EdgeInsets.only(top: d(8), bottom: d(2)),
       child: Column(
         children: [
@@ -883,6 +1040,8 @@ class _MainWindowState extends State<MainWindow> {
                     foregroundColor: Colors.white,
                     shadowColor: Colors.transparent,
                     elevation: 0,
+                    minimumSize: const Size(0, 0),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(d(5)),
                     ),
@@ -994,6 +1153,8 @@ class _MainWindowState extends State<MainWindow> {
           foregroundColor: textLight,
           shadowColor: Colors.transparent,
           elevation: 0,
+          minimumSize: const Size(0, 0),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(horizontal: d(12)),
           disabledBackgroundColor: bg.withOpacity(0.45),
           disabledForegroundColor: textLight.withOpacity(0.5),
@@ -1024,6 +1185,7 @@ class _MainWindowState extends State<MainWindow> {
         : guidance;
 
     return _panel(
+      key: _footerKey,
       child: Padding(
         padding: EdgeInsets.all(d(10)),
         child: Column(
