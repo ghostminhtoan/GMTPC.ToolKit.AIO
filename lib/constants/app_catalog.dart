@@ -2,6 +2,7 @@
 // Mỗi mục: id, label, url, args, category, multipart (game nhiều part)
 
 import 'package:gmtpctoolkit_aio/models/app_item.dart';
+import 'package:gmtpctoolkit_aio/models/sub_action.dart';
 
 class AppCatalog {
   static final List<AppItem> all = [
@@ -12,6 +13,24 @@ class AppCatalog {
       downloadUrl: 'https://tinyurl.com/idmhcmvn',
       installArgs: '/s /a /u /o /quiet /skipdlgst',
       category: 'Popular',
+      subActions: [
+        SubAction(
+          id: 'BtnFixIDMExtension',
+          label: 'Fix extension IDM',
+          type: SubActionType.openUrls,
+          urls: [
+            'https://microsoftedge.microsoft.com/addons/detail/idm-integration-module/llbjbkhnmlidjebalopleeepgdfgcpec',
+            'https://chromewebstore.google.com/detail/idm-integration-module/ngpampappnmepgilojfohadhhmbhlaek',
+          ],
+        ),
+        SubAction(
+          id: 'BtnCrackIDM',
+          label: 'Cờ rắck IDM',
+          type: SubActionType.downloadAndRun,
+          url: 'https://github.com/ghostminhtoan/MMT/releases/download/activate/IDM_6.4x_Crack.exe',
+          fileName: 'IDM_6.4x_Crack.exe',
+        ),
+      ],
     ),
     AppItem(
       id: 'ChkInstallBID',
@@ -19,6 +38,13 @@ class AppCatalog {
       downloadUrl: 'https://bulkimagedownloader.com/files/bid_6_62_setup_x64.exe',
       installArgs: '',
       category: 'Popular',
+      subActions: [
+        SubAction(
+          id: 'BtnRunBIDActivation',
+          label: 'Run BID Activation',
+          type: SubActionType.runBidPatchAndOpenBid,
+        ),
+      ],
     ),
     AppItem(
       id: 'ChkInstallNeatDM',
@@ -130,6 +156,29 @@ class AppCatalog {
       downloadUrl: 'https://github.com/ghostminhtoan/Subtitle-draft-GMTPC/releases/download/subtitle.materials/Subtitle.Edit.-.GMTPC.portable.exe',
       installArgs: '/passive',
       category: 'Subtitle',
+      subActions: [
+        SubAction(
+          id: 'BtnDownloadVietnameseProfile',
+          label: 'Profile',
+          type: SubActionType.downloadToDesktop,
+          url: 'https://github.com/ghostminhtoan/Subtitle-draft-GMTPC/releases/download/subtitle.materials/vietnamese.profile.profile',
+          fileName: 'vietnamese.profile.profile',
+        ),
+        SubAction(
+          id: 'BtnDownloadMultipleReplace',
+          label: 'Template',
+          type: SubActionType.downloadToDesktop,
+          url: 'https://github.com/ghostminhtoan/Subtitle-draft-GMTPC/releases/download/subtitle.materials/multiple_replace.template',
+          fileName: 'multiple_replace.template',
+        ),
+        SubAction(
+          id: 'BtnDownloadShortcutMMT',
+          label: 'Shortcut',
+          type: SubActionType.downloadToDesktop,
+          url: 'https://github.com/ghostminhtoan/Subtitle-draft-GMTPC/releases/download/subtitle.materials/shortcut.MMT.xml',
+          fileName: 'shortcut.MMT.xml',
+        ),
+      ],
     ),
     AppItem(
       id: 'ChkVidCoder',
@@ -204,14 +253,28 @@ class AppCatalog {
     AppItem(
       id: 'ChkMMTApps',
       label: 'MMT Apps',
-      subActionLabel: 'backup restore mklink MMT',
+      subActions: [
+        SubAction(
+          id: 'BtnBackupRestoreMklinkMMT',
+          label: 'backup restore mklink MMT',
+          type: SubActionType.downloadToDesktop,
+          url: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/backup.restore.mklink.MMT.xlsx',
+          fileName: 'backup.restore.mklink.MMT.xlsx',
+        ),
+      ],
       category: 'System',
     ),
     AppItem(
       id: 'ChkDISMPP',
       label: 'DISM++',
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/DISM++.exe',
-      subActionLabel: 'Defender Control',
+      subActions: [
+        SubAction(
+          id: 'BtnDefenderControl',
+          label: 'Defender Control',
+          type: SubActionType.defenderControl,
+        ),
+      ],
       category: 'System',
     ),
     AppItem(
@@ -263,7 +326,13 @@ class AppCatalog {
       label: 'NetLimiter',
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/netlimiter-4.1.12.0.exe',
       installArgs: '/passive',
-      subActionLabel: 'Activate NetLimiter',
+      subActions: [
+        SubAction(
+          id: 'BtnActivateNetLimiter',
+          label: 'Activate NetLimiter',
+          type: SubActionType.runKeyDialog,
+        ),
+      ],
       category: 'System',
     ),
 
@@ -336,6 +405,14 @@ class AppCatalog {
       downloadUrl: 'https://www.3dpchip.com/3dp/chip.exe',
       installArgs: '/S',
       category: 'Driver',
+      subActions: [
+        SubAction(
+          id: 'Btn3DPChip',
+          label: 'Run 3DP Chip',
+          type: SubActionType.runExternalFile,
+          fixedPath: r'R:\HDD R\ZC SYMLINK\USERS\Downloads\Programs\3DP_Chip_v2510.exe',
+        ),
+      ],
     ),
     AppItem(
       id: 'Chk3DPNet',
@@ -343,6 +420,16 @@ class AppCatalog {
       downloadUrl: 'https://www.3dpchip.com/3dp/net.exe',
       installArgs: '/S',
       category: 'Driver',
+      subActions: [
+        SubAction(
+          id: 'Btn3DPNet',
+          label: 'Run 3DP Net',
+          type: SubActionType.downloadRunWithArgs,
+          url: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/3DP.Net.exe',
+          fileName: '3DP_Net_v2101.exe',
+          args: '/y',
+        ),
+      ],
     ),
 
     // ---------------- Browser ----------------
@@ -414,6 +501,14 @@ class AppCatalog {
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/wintohdd.exe',
       installArgs: '/S',
       category: 'Windows Setup',
+      subActions: [
+        SubAction(
+          id: 'BtnWinPEToHDD',
+          label: 'WinPE to HDD',
+          type: SubActionType.runPowerShellRunAs,
+          command: '-NoProfile -ExecutionPolicy Bypass -Command "irm bit.ly/mmtwinpe | iex"',
+        ),
+      ],
     ),
 
     // ---------------- Windows - Microsoft ----------------

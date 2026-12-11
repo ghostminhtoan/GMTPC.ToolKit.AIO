@@ -1,6 +1,8 @@
 // Model dữ liệu cho một ứng dụng/công cụ có thể cài đặt
 // Giữ nguyên catalog từ WPF GMTPC Tool (tên, URL, tham số cài đặt)
 
+import 'sub_action.dart';
+
 class AppItem {
   final String id;            // mã unique (VD: ChkInstallIDM)
   final String label;         // tên hiển thị
@@ -10,7 +12,7 @@ class AppItem {
   final bool multipart;       // là file nhiều part (game)
   final List<String>? parts;  // danh sách các part nếu multipart
   final String? finalName;    // tên file ghép cuối (VD: .iso)
-  final String? subActionLabel; // nút phụ trong card (VD: Defender Control)
+  final List<SubAction> subActions; // các nút phụ (Child Buttons) của mục
 
   AppItem({
     required this.id,
@@ -21,6 +23,6 @@ class AppItem {
     this.multipart = false,
     this.parts,
     this.finalName,
-    this.subActionLabel,
+    this.subActions = const <SubAction>[],
   });
 }
