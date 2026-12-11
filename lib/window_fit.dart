@@ -75,7 +75,7 @@ ui.Size getWorkAreaSize() => getWorkAreaRect().size;
 Future<({ui.Size visibleSize, ui.Offset visiblePosition})> getVisibleDisplay() async {
   try {
     final display = await screenRetriever.getPrimaryDisplay();
-    if (display != null && display.visibleSize != null) {
+    if (display.visibleSize != null) {
       return (
         visibleSize: display.visibleSize!,
         visiblePosition: display.visiblePosition ?? ui.Offset.zero,
