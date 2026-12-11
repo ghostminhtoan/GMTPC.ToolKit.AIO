@@ -204,12 +204,14 @@ class AppCatalog {
     AppItem(
       id: 'ChkMMTApps',
       label: 'MMT Apps',
+      subActionLabel: 'backup restore mklink MMT',
       category: 'System',
     ),
     AppItem(
       id: 'ChkDISMPP',
       label: 'DISM++',
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/DISM++.exe',
+      subActionLabel: 'Defender Control',
       category: 'System',
     ),
     AppItem(
@@ -261,6 +263,7 @@ class AppCatalog {
       label: 'NetLimiter',
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/netlimiter-4.1.12.0.exe',
       installArgs: '/passive',
+      subActionLabel: 'Activate NetLimiter',
       category: 'System',
     ),
 

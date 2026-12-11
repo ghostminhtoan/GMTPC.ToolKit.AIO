@@ -7,9 +7,9 @@ void main() async {
 
   await windowManager.ensureInitialized();
 
+  await windowManager.setTitle('GMTPC Tools');
   await windowManager.setBackgroundColor(const Color(0xFF0F0F0F));
-  await windowManager.setMinimumSize(const Size(560, 480));
-  await windowManager.setMaximumSize(const Size(1000, 800));
+  await windowManager.setMinimumSize(const Size(560, 420));
   await windowManager.setTitleBarStyle(TitleBarStyle.normal);
   await windowManager.setResizable(true);
   await windowManager.setMaximizable(false); // tắt nút maximize (giống WPF)
@@ -26,7 +26,7 @@ class GMTPCToolKitApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'GMTPC ToolKit AIO',
+      title: 'GMTPC Tools',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: false,
@@ -34,7 +34,7 @@ class GMTPCToolKitApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0F0F0F),
         primaryColor: const Color(0xFF005FB8),
         textTheme: const TextTheme(
-          bodyMedium: TextStyle(color: Color(0xFFE6E6E6), fontSize: 9.5),
+          bodyMedium: TextStyle(color: Color(0xFFE6E6E6), fontSize: 11),
           titleMedium: TextStyle(color: Color(0xFFE6E6E6), fontSize: 13),
         ),
         checkboxTheme: CheckboxThemeData(

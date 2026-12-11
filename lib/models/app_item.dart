@@ -10,6 +10,7 @@ class AppItem {
   final bool multipart;       // là file nhiều part (game)
   final List<String>? parts;  // danh sách các part nếu multipart
   final String? finalName;    // tên file ghép cuối (VD: .iso)
+  final String? subActionLabel; // nút phụ trong card (VD: Defender Control)
 
   AppItem({
     required this.id,
@@ -20,5 +21,6 @@ class AppItem {
     this.multipart = false,
     this.parts,
     this.finalName,
+    this.subActionLabel,
   });
 }

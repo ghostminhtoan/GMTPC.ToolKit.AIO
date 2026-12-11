@@ -1,11 +1,23 @@
 import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+
 import '../constants/app_catalog.dart';
 import '../models/app_item.dart';
 import '../rust_bridge.dart';
+import '../window_fit.dart';
 
-/// Cửa sổ chính — port giao diện WPF GMTPC Tool sang Flutter + Rust FFI.
-/// Dark theme, 12 tab, tab lồng Windows, download engine Rust qua FFI.
+/// Cửa sổ chính — port giao diện WPF GMTPC Tools sang Flutter.
+///
+/// - Tab rời nền tối #262626, tab active chữ vàng.
+/// - Lưới app tối đa 4 cột trong khung viền vàng, card có sub-action.
+/// - Scale DPI toàn app (dropdown -/+ , Ctrl +/- , Ctrl + mouse wheel).
+/// - Tự động resize cửa sổ theo nội dung tab, clamp theo vùng làm việc màn hình
+///   (trừ Taskbar); nội dung vượt quá thì cuộn trong vùng lưới.
 class MainWindow extends StatefulWidget {
   const MainWindow({super.key});
 
@@ -13,41 +25,32 @@ class MainWindow extends StatefulWidget {
   State<MainWindow> createState() => _MainWindowState();
 }
 
-class _MainWindowState extends State<MainWindow>
-    with SingleTickerProviderStateMixin {
-  // ===================== Màu sắc / theme (giữ WPF) =====================
+class _MainWindowState extends State<MainWindow> {
+  // ===================== Màu sắc (theo WPF) =====================
   static const Color bgDark = Color(0xFF0F0F0F);
   static const Color panelDark = Color(0xFF1F1F1F);
+  static const Color tabBg = Color(0xFF262626);
+  static const Color tabBorder = Color(0xFF4A4A4A);
+  static const Color tabActive = Color(0xFFFFD60A);
+  static const Color tabInactive = Color(0xFFD8A860);
+  static const Color yellowFrame = Color(0xFFFFE600);
   static const Color accentBlue = Color(0xFF005FB8);
   static const Color textLight = Color(0xFFE6E6E6);
   static const Color borderGray = Color(0xFF7A7A7A);
+  static const Color cyanInfo = Color(0xFF00C8C8);
 
-  // ===================== Trạng thái =====================
-  late TabController _tabController;
-  late TabController _windowsSubController;
+  // ===================== Kích thước thiết kế (scale = 1.0) =====================
+  static const double _designWidth = 990;
+  static const double _headerH = 90;
+  static const double _tabH = 38;
+  static const double _subTabH = 30;
+  static const double _commandH = 110;
+  static const double _footerH = 138;
+  static const double _chromeH = 40; // title bar + viền cửa sổ
+  static const double _rowH = 30;
+  static const double _subRowH = 32; // hàng có nút phụ trong card
+  static const int _cols = 4;
 
-  int _selectedTab = 0; // chỉ mục tab chính
-  int _selectedWindowsSubTab = 0; // chỉ mục tab con Windows
-  final Map<String, bool> _checked = {}; // id checkbox -> checked
-
-  // Download state
-  bool _isDownloading = false;
-  bool _paused = false;
-  double _progress = 0;
-  String _partInfo = '';
-  String _speedText = '';
-  String _progressText = '';
-  String _secondaryProgress = '';
-  int _segmentCount = 16;
-  int _activeSegments = 0;
-
-  final ProcessBridge _bridge = ProcessBridge();
-  bool _rustLoaded = false;
-
-  // Temp folder cho tải
-  String _tempFolder = '';
-
-  // Danh sách tab chính (header)
   static const List<String> _mainTabs = [
     'System Information',
     'Popular',
@@ -63,87 +66,219 @@ class _MainWindowState extends State<MainWindow>
     'Windows',
   ];
 
-  // Tab con của Windows
   static const List<String> _windowsSubTabs = [
     'Windows Setup',
     'Windows - Microsoft',
     'Windows Mod MMT',
   ];
 
+  static const List<int> _scalePercents = [
+    70, 80, 90, 100, 110, 120, 130, 150, 175, 200,
+  ];
+
+  // ===================== Trạng thái =====================
+  int _selectedTab = 5; // mở mặc định tab System (giống ảnh mẫu)
+  int _selectedWindowsSubTab = 0;
+  final Map<String, bool> _checked = {};
+
+  double _scaleFactor = 1.2;
+  bool _darkThemeWindows = false;
+
+  bool _isDownloading = false;
+  bool _paused = false;
+  double _progress = 0;
+  String _statusText = '';
+  String _speedText = '';
+  String _progressText = '';
+  String _buildText = '';
+  int _segmentCount = 16;
+  int _activeSegments = 0;
+
+  final ProcessBridge _bridge = ProcessBridge();
+  bool _rustLoaded = false;
+
+  String _selectedDrive = 'C:\\';
+  List<String> _drives = ['C:\\'];
+  String _tempFolder = '';
+
+  bool get _isSysInfoTab => _mainTabs[_selectedTab] == 'System Information';
+  bool get _isWindowsTab => _mainTabs[_selectedTab] == 'Windows';
+  bool get _hasChecked => _checked.values.any((v) => v);
+
+  /// Nhân kích thước thiết kế với scaleFactor hiện tại.
+  double d(double v) => v * _scaleFactor;
+
+  int get _scalePercent => (_scaleFactor * 100).round();
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: _mainTabs.length,
-      vsync: this,
-      initialIndex: 0,
-    );
-    _windowsSubController = TabController(
-      length: _windowsSubTabs.length,
-      vsync: this,
-      initialIndex: 0,
-    );
-    _tempFolder = _getGMTPCFolder();
+    _buildText = _makeBuildText();
+    _initDrives();
     _initRust();
-    _setBuildNumber();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    _windowsSubController.dispose();
-    super.dispose();
+  String _makeBuildText() {
+    final now = DateTime.now();
+    String p2(int n) => n.toString().padLeft(2, '0');
+    return '${now.year}-${p2(now.month)}-${p2(now.day)} / ${p2(now.hour)}:${p2(now.minute)}:${p2(now.second)}';
+  }
+
+  void _initDrives() {
+    final found = <String>[];
+    for (var c = 65; c <= 90; c++) {
+      final root = '${String.fromCharCode(c)}:\\';
+      try {
+        if (Directory(root).existsSync()) found.add(root);
+      } catch (_) {}
+    }
+    if (found.isEmpty) found.add('C:\\');
+    _drives = found;
+    final temp = Platform.environment['TEMP'] ?? 'C:\\Temp';
+    final letter = temp.length >= 2 ? temp[0] : 'C';
+    _selectedDrive = found.contains('$letter:\\') ? '$letter:\\' : found.first;
+    _applyDrive(_selectedDrive);
+  }
+
+  void _applyDrive(String root) {
+    _selectedDrive = root;
+    _tempFolder = '${root}GMTPC';
+    try {
+      Directory(_tempFolder).createSync(recursive: true);
+    } catch (_) {}
   }
 
   Future<void> _initRust() async {
     _rustLoaded = await _bridge.exists();
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
-  void _setBuildNumber() {
-    final now = DateTime.now();
-    _partInfo = 'Build: ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} / ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  // ===================== Scale DPI =====================
+
+  void _setScale(double v) {
+    final snapped = (v.clamp(0.7, 2.0) * 20).round() / 20; // bước 5%
+    if ((snapped - _scaleFactor).abs() < 0.001) return;
+    setState(() => _scaleFactor = snapped);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
   }
 
-  /// Thư mục GMTPC (tạm) — lấy từ %TEMP%\GMTPC
-  String _getGMTPCFolder() {
-    final temp = Platform.environment['TEMP'] ?? 'C:\\Temp';
-    final dir = '$temp\\GMTPC';
+  void _zoomIn() => _setScale(_scaleFactor + 0.1);
+  void _zoomOut() => _setScale(_scaleFactor - 0.1);
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    if (!ctrl) return KeyEventResult.ignored;
+    final k = event.logicalKey;
+    if (k == LogicalKeyboardKey.equal ||
+        k == LogicalKeyboardKey.numpadAdd ||
+        k == LogicalKeyboardKey.add) {
+      _zoomIn();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.minus ||
+        k == LogicalKeyboardKey.numpadSubtract) {
+      _zoomOut();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.digit0 || k == LogicalKeyboardKey.numpad0) {
+      _setScale(1.0);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    if (!HardwareKeyboard.instance.isControlPressed) return;
+    // Lăn lên = zoom in, lăn xuống = zoom out
+    if (event.scrollDelta.dy < 0) {
+      _zoomIn();
+    } else if (event.scrollDelta.dy > 0) {
+      _zoomOut();
+    }
+  }
+
+  // ===================== Auto-fit cửa sổ =====================
+
+  List<AppItem> _currentTabItems() {
+    if (_isWindowsTab) {
+      return AppCatalog.byCategory(_windowsSubTabs[_selectedWindowsSubTab]);
+    }
+    return AppCatalog.byCategory(_mainTabs[_selectedTab]);
+  }
+
+  double _cellHeight(AppItem item) =>
+      item.subActionLabel != null ? _rowH + _subRowH : _rowH;
+
+  /// Chiều cao lưới (chưa nhân scale), gồm padding + khoảng cách hàng.
+  double _gridHeight(List<AppItem> items) {
+    if (items.isEmpty) return 56;
+    var total = 0.0;
+    for (var i = 0; i < items.length; i += _cols) {
+      final rowItems = items.skip(i).take(_cols);
+      total += rowItems.map(_cellHeight).reduce(math.max);
+      if (i + _cols < items.length) total += 8;
+    }
+    return total + 16; // padding trên/dưới
+  }
+
+  Future<void> _autoFitWindow() async {
+    if (!mounted) return;
     try {
-      Directory(dir).createSync(recursive: true);
-    } catch (_) {}
-    return dir;
+      final work = getWorkAreaSize();
+      final items = _currentTabItems();
+      final contentH = _headerH +
+          _tabH +
+          (_isWindowsTab ? _subTabH : 0) +
+          _gridHeight(items) +
+          (_isSysInfoTab ? 0 : _commandH + _footerH) +
+          24; // khoảng cách giữa các panel
+      final targetW = (_designWidth * _scaleFactor).clamp(560.0, work.width);
+      final targetH = (contentH * _scaleFactor + _chromeH)
+          .clamp(420.0, work.height);
+      await windowManager.setSize(Size(targetW, targetH));
+    } catch (_) {
+      // Bỏ qua lỗi resize (không chặn UI)
+    }
   }
 
-  /// Kiểm tra có ít nhất 1 checkbox đang chọn (enable nút Install)
-  bool get _hasChecked => _checked.values.any((v) => v == true);
-
-  /// Toggle checkbox
-  void _toggle(String id, bool? val) {
+  void _selectTab(int index) {
     setState(() {
-      _checked[id] = val == true;
+      _selectedTab = index;
+      _selectedWindowsSubTab = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+  }
+
+  void _selectWindowsSubTab(int index) {
+    setState(() => _selectedWindowsSubTab = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+  }
+
+  // ===================== Chọn app / cài đặt =====================
+
+  void _toggle(String id, bool value) {
+    setState(() => _checked[id] = value);
+  }
+
+  void _selectAll() {
+    setState(() {
+      for (final a in _currentTabItems()) {
+        _checked[a.id] = true;
+      }
     });
   }
 
-  /// Select all trong tab hiện tại
-  void _selectAll() {
-    final items = _currentTabItems();
-    for (final a in items) {
-      _checked[a.id] = true;
-    }
-    setState(() {});
-  }
-
-  /// Select none trong tab hiện tại
   void _selectNone() {
-    final items = _currentTabItems();
-    for (final a in items) {
-      _checked[a.id] = false;
-    }
-    setState(() {});
+    setState(() {
+      for (final a in _currentTabItems()) {
+        _checked[a.id] = false;
+      }
+    });
   }
 
-  /// Select none tất cả tab
   void _selectNoneAllTabs() {
     setState(() {
       _checked.clear();
@@ -153,20 +288,9 @@ class _MainWindowState extends State<MainWindow>
     });
   }
 
-  /// Lấy danh sách item của tab đang chọn
-  List<AppItem> _currentTabItems() {
-    final header = _mainTabs[_selectedTab];
-    if (header == 'Windows') {
-      final sub = _windowsSubTabs[_selectedWindowsSubTab];
-      return AppCatalog.byCategory(sub);
-    }
-    return AppCatalog.byCategory(header);
-  }
-
-  /// Cài đặt tất cả item đang chọn (theo thứ tự)
   Future<void> _installSelected() async {
     if (!_rustLoaded) {
-      _showMsg('Rust download engine chưa sẵn sàng (DLL thiếu).', 'Lỗi');
+      _showMsg('Rust download engine chưa sẵn sàng (thiếu gmtp_downloader.exe).', 'Lỗi');
       return;
     }
     if (!_hasChecked) return;
@@ -176,14 +300,14 @@ class _MainWindowState extends State<MainWindow>
       _paused = false;
       _progress = 0;
       _activeSegments = 0;
-      _partInfo = 'Bắt đầu cài đặt...';
+      _statusText = 'Bắt đầu cài đặt...';
       _speedText = '';
       _progressText = '';
     });
 
     final items = <AppItem>[];
     for (final a in AppCatalog.all) {
-      if ((_checked[a.id] ?? false) == true) items.add(a);
+      if ((_checked[a.id] ?? false)) items.add(a);
     }
 
     for (final item in items) {
@@ -191,36 +315,34 @@ class _MainWindowState extends State<MainWindow>
       await _installItem(item);
     }
 
-    setState(() {
-      _isDownloading = false;
-      _progress = 1;
-      _partInfo = 'Hoàn tất tất cả!';
-    });
+    if (mounted) {
+      setState(() {
+        _isDownloading = false;
+        _progress = 1;
+        _statusText = 'Hoàn tất tất cả!';
+        _progressText = '';
+        _speedText = '';
+      });
+    }
   }
 
-  /// Cài đặt 1 item
   Future<void> _installItem(AppItem item) async {
     setState(() {
-      _partInfo = 'Đang tải ${item.label}...';
+      _statusText = 'Đang tải ${item.label}...';
       _speedText = '';
       _progressText = '';
     });
 
-    // Nếu không có URL trực tiếp, mở trang download gốc (fallback)
     if (item.downloadUrl == null || item.downloadUrl!.isEmpty) {
-      setState(() {
-        _partInfo = '${item.label}: không có link trực tiếp.';
-        _progressText = '';
-      });
+      setState(() => _statusText = '${item.label}: không có link trực tiếp.');
       await Future.delayed(const Duration(seconds: 1));
       return;
     }
 
-    final dest = '$_tempFolder\\${_safeFileName(item.label)}';
+    final dest = '$_tempFolder${_safeFileName(item.label)}';
     final segments = _segmentCount.clamp(1, 16);
 
     try {
-      // Bắt đầu tải qua Rust CLI (stream JSON progress)
       await for (final p in _bridge.downloadStart(
         url: item.downloadUrl!,
         dest: dest,
@@ -229,8 +351,8 @@ class _MainWindowState extends State<MainWindow>
         if (!mounted || !_isDownloading) break;
         setState(() {
           _progress = p.totalBytes > 0 ? p.bytesDone / p.totalBytes : 0;
-          _speedText = _formatBytes(p.speedBps) + '/s';
-          _progressText = '${p.overallPercent.toStringAsFixed(0)}%';
+          _speedText = '${_formatBytes(p.speedBps)}/s';
+          _progressText = '${p.overallPercent}%';
           _activeSegments = p.activeSegments;
         });
         if (p.overallPercent >= 100 || _paused) break;
@@ -238,41 +360,35 @@ class _MainWindowState extends State<MainWindow>
 
       if (_paused) {
         await _bridge.cancel();
-        setState(() {
-          _partInfo = 'Đã tạm dừng.';
-        });
+        if (mounted) setState(() => _statusText = 'Đã tạm dừng.');
         return;
       }
 
-      // Chạy installer silent
       setState(() {
-        _partInfo = 'Đang cài đặt ${item.label}...';
+        _statusText = 'Đang cài đặt ${item.label}...';
         _speedText = '';
       });
 
-      final args = item.installArgs ?? '';
-      await _runInstaller(dest, args);
+      await _runInstaller(dest, item.installArgs ?? '');
 
-      setState(() {
-        _partInfo = '${item.label} hoàn tất!';
-        _progressText = '';
-      });
+      if (mounted) {
+        setState(() {
+          _statusText = '${item.label} hoàn tất!';
+          _progressText = '';
+        });
+      }
 
-      // Xóa installer sau khi cài
       try {
         File(dest).delete();
       } catch (_) {}
     } catch (e) {
-      setState(() {
-        _partInfo = 'Lỗi ${item.label}: $e';
-      });
+      if (mounted) setState(() => _statusText = 'Lỗi ${item.label}: $e');
     }
   }
 
-  /// Chạy installer (silent) bằng Process
   Future<void> _runInstaller(String path, String args) async {
     if (!File(path).existsSync()) return;
-    await Process.start(path, [args], runInShell: true);
+    await Process.start(path, args.isEmpty ? const <String>[] : [args], runInShell: true);
     await Future.delayed(const Duration(seconds: 2));
   }
 
@@ -282,12 +398,12 @@ class _MainWindowState extends State<MainWindow>
 
   String _formatBytes(double bps) {
     if (bps < 1024) return bps.toStringAsFixed(0);
-    if (bps < 1024 * 1024) return (bps / 1024).toStringAsFixed(1) + ' KB';
-    return (bps / 1024 / 1024).toStringAsFixed(1) + ' MB';
+    if (bps < 1024 * 1024) return '${(bps / 1024).toStringAsFixed(1)} KB';
+    return '${(bps / 1024 / 1024).toStringAsFixed(1)} MB';
   }
 
   void _showMsg(String msg, String title) {
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: panelDark,
@@ -303,255 +419,479 @@ class _MainWindowState extends State<MainWindow>
     );
   }
 
-  // ===================== Build UI =====================
+  void _onSubAction(AppItem item) {
+    _showMsg(
+      'Nút phụ "${item.subActionLabel}" của ${item.label}:\n'
+      'chức năng này sẽ được nối với logic gốc khi port tiếp.',
+      item.subActionLabel ?? 'Hành động phụ',
+    );
+  }
+
+  void _openFolder() {
+    try {
+      Process.start('explorer', [_tempFolder]);
+    } catch (_) {}
+  }
+
+  // ===================== Build =====================
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: bgDark,
-      body: Column(
-        children: [
-          _buildHeader(),
-          Expanded(
-            child: _buildTabs(),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onKey,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerSignal: _onPointerSignal,
+        child: Scaffold(
+          backgroundColor: bgDark,
+          body: Column(
+            children: [
+              _buildHeader(),
+              SizedBox(height: d(8)),
+              Expanded(child: _buildTabsPanel()),
+              if (!_isSysInfoTab) ...[
+                _buildCommandBar(),
+                _buildFooter(),
+              ],
+            ],
           ),
-          _buildCommandBar(),
-          _buildProgressBar(),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _panel({required Widget child}) {
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: d(8)),
+      decoration: BoxDecoration(
+        color: panelDark,
+        borderRadius: BorderRadius.circular(d(8)),
+      ),
+      child: child,
     );
   }
 
   // ----- Header -----
   Widget _buildHeader() {
-    return Container(
-      color: panelDark,
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                'GMTPC ToolKit',
-                style: TextStyle(
-                  color: Colors.yellow,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+    return _panel(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(10)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GMTPC Tools',
+                  style: TextStyle(
+                    color: Colors.yellow,
+                    fontSize: d(20),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                'Tác giả: Ma Minh Toàn 1993',
-                style: TextStyle(color: Color(0xFF90EE90), fontSize: 13),
-              ),
-              const Spacer(),
-              ElevatedButton(
-                onPressed: () => _showMsg('Cảm ơn đã ủng hộ!', 'Ủng hộ'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade800,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  textStyle: const TextStyle(fontSize: 9),
+                SizedBox(width: d(18)),
+                Padding(
+                  padding: EdgeInsets.only(top: d(6)),
+                  child: Text(
+                    'Tác giả: Ma Minh Toàn 1993',
+                    style: TextStyle(color: const Color(0xFF7BC47F), fontSize: d(12)),
+                  ),
                 ),
-                child: const Text('Ủng hộ tác giả'),
-              ),
-            ],
-          ),
-        ],
+                SizedBox(width: d(14)),
+                Padding(
+                  padding: EdgeInsets.only(top: d(3)),
+                  child: _smallBtn(
+                    'Ủng hộ tác giả',
+                    bg: const Color(0xFF14632B),
+                    onPressed: () => _showMsg('Cảm ơn đã ủng hộ tác giả!', 'Ủng hộ'),
+                  ),
+                ),
+                const Spacer(),
+                SizedBox(
+                  width: d(250),
+                  child: Text(
+                    'Windows Defender: không cần tắt\nAntivirus khác phải tắt',
+                    style: TextStyle(
+                      color: cyanInfo,
+                      fontSize: d(13),
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: d(6)),
+            Row(
+              children: [
+                SizedBox(width: d(190)),
+                Text('Scale DPI:', style: TextStyle(color: textLight, fontSize: d(11))),
+                SizedBox(width: d(6)),
+                _smallBtn('-', onPressed: _zoomOut, width: d(26)),
+                SizedBox(width: d(4)),
+                _scaleDropdown(),
+                SizedBox(width: d(4)),
+                _smallBtn('+', onPressed: _zoomIn, width: d(26)),
+                SizedBox(width: d(22)),
+                Transform.scale(
+                  scale: _scaleFactor.clamp(0.8, 1.3),
+                  child: Switch(
+                    value: _darkThemeWindows,
+                    onChanged: (v) => setState(() => _darkThemeWindows = v),
+                    activeColor: accentBlue,
+                  ),
+                ),
+               Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Dark Theme Windows',
+                        style: TextStyle(color: textLight, fontSize: d(11))),
+                    Text('Build: $_buildText',
+                        style: TextStyle(color: textLight, fontSize: d(11))),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  // ----- Tabs -----
-  Widget _buildTabs() {
-    return Container(
-      color: panelDark,
-      child: Column(
-        children: [
-          // Tab bar chính
-          Container(
-            height: 24,
-            color: Colors.yellow,
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabs: _mainTabs
-                  .map((t) => Tab(text: t))
-                  .toList(),
-              onTap: (i) {
-                setState(() {
-                  _selectedTab = i;
-                  _selectedWindowsSubTab = 0;
-                });
-              },
-              labelColor: Colors.white,
-              unselectedLabelColor: const Color(0xFFFFDEAD),
-              indicatorColor: accentBlue,
-              labelStyle: const TextStyle(fontSize: 10.5),
-            ),
-          ),
-          // Tab con Windows (nếu chọn tab Windows)
-          if (_selectedTab == _mainTabs.indexOf('Windows'))
-            Container(
-              height: 24,
-              color: panelDark,
-              child: TabBar(
-                controller: _windowsSubController,
-                isScrollable: true,
-                tabs: _windowsSubTabs.map((t) => Tab(text: t)).toList(),
-                onTap: (i) => setState(() => _selectedWindowsSubTab = i),
-                labelColor: Colors.white,
-                unselectedLabelColor: const Color(0xFFFFDEAD),
-                indicatorColor: accentBlue,
-                labelStyle: const TextStyle(fontSize: 10.5),
-              ),
-            ),
-          // Nội dung tab
-          Expanded(
-            child: _buildTabContent(),
-          ),
-        ],
-      ),
+  Widget _scaleDropdown() {
+    final nearest = _scalePercents.reduce(
+      (a, b) => (_scalePercent - a).abs() <= (_scalePercent - b).abs() ? a : b,
     );
-  }
-
-  Widget _buildTabContent() {
-    final items = _currentTabItems();
-    if (items.isEmpty) {
-      return const Center(child: Text('Chưa có nội dung', style: TextStyle(color: textLight)));
-    }
-
-    return Scrollbar(
-      child: ListView.builder(
-        itemCount: items.length,
-        itemBuilder: (_, i) {
-          final item = items[i];
-          final isChecked = _checked[item.id] ?? false;
-          return Container(
-            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-            decoration: BoxDecoration(
-              border: Border.all(color: borderGray),
-              borderRadius: BorderRadius.circular(5),
-              color: const Color(0xFF2B2B2B),
-            ),
-            child: CheckboxListTile(
-              title: Text(
-                item.label,
-                style: const TextStyle(color: textLight, fontSize: 9.5),
-              ),
-              value: isChecked,
-              onChanged: (v) => _toggle(item.id, v),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              dense: true,
-              activeColor: accentBlue,
-              checkColor: Colors.white,
-              secondary: item.downloadUrl != null
-                  ? Tooltip(
-                      message: item.downloadUrl!,
-                      child: const Icon(Icons.link, size: 16, color: borderGray),
-                    )
-                  : null,
-            ),
-          );
+    return Container(
+      height: d(26),
+      padding: EdgeInsets.symmetric(horizontal: d(6)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2B2B2B),
+        border: Border.all(color: borderGray),
+        borderRadius: BorderRadius.circular(d(4)),
+      ),
+      child: DropdownButton<int>(
+        value: nearest,
+        isDense: true,
+        underline: const SizedBox.shrink(),
+        dropdownColor: panelDark,
+        style: TextStyle(color: textLight, fontSize: d(11)),
+        items: _scalePercents
+            .map((p) => DropdownMenuItem(value: p, child: Text('$p%')))
+            .toList(),
+        onChanged: (v) {
+          if (v != null) _setScale(v / 100);
         },
       ),
     );
   }
 
+  Widget _smallBtn(
+    String label, {
+    required VoidCallback onPressed,
+    Color bg = const Color(0xFF2B2B2B),
+    double? width,
+  }) {
+    return SizedBox(
+      width: width,
+      height: d(26),
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: textLight,
+          shadowColor: Colors.transparent,
+          elevation: 0,
+          padding: EdgeInsets.symmetric(horizontal: d(8)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(d(4)),
+            side: const BorderSide(color: borderGray),
+          ),
+        ),
+        child: Text(label, style: TextStyle(fontSize: d(11))),
+      ),
+    );
+  }
+
+  // ----- Tabs + lưới -----
+  Widget _buildTabsPanel() {
+    return _panel(
+      child: Padding(
+        padding: EdgeInsets.all(d(8)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildTabRow(_mainTabs, _selectedTab, _selectTab),
+            if (_isWindowsTab) ...[
+              SizedBox(height: d(4)),
+              _buildTabRow(_windowsSubTabs, _selectedWindowsSubTab, _selectWindowsSubTab),
+            ],
+            SizedBox(height: d(6)),
+            Expanded(child: _buildGridFrame()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabRow(List<String> tabs, int selected, ValueChanged<int> onTap) {
+    return SizedBox(
+      height: d(30),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < tabs.length; i++) ...[
+              if (i > 0) SizedBox(width: d(3)),
+              _tabButton(tabs[i], i == selected, () => onTap(i)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(String label, bool active, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: d(30),
+        padding: EdgeInsets.symmetric(horizontal: d(10)),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: tabBg,
+          border: Border.all(color: active ? tabActive : tabBorder, width: active ? d(1.4) : d(1)),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(d(5)),
+            topRight: Radius.circular(d(5)),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: TextStyle(
+            color: active ? tabActive : tabInactive,
+            fontSize: d(11),
+            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridFrame() {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: yellowFrame, width: d(1.5)),
+        borderRadius: BorderRadius.circular(d(6)),
+      ),
+      child: _isSysInfoTab ? _buildSysInfo() : _buildGrid(),
+    );
+  }
+
+  Widget _buildSysInfo() {
+    final user = Platform.environment['USERNAME'] ?? '';
+    final computer = Platform.environment['COMPUTERNAME'] ?? '';
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(d(10)),
+      child: Text(
+        'GMTPC Tools\n'
+        'Máy tính: $computer\n'
+        'Người dùng: $user\n'
+        'Hệ điều hành: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n'
+        'Thư mục tạm: $_tempFolder',
+        style: TextStyle(color: textLight, fontSize: d(12), height: 1.5),
+      ),
+    );
+  }
+
+  Widget _buildGrid() {
+    final items = _currentTabItems();
+    if (items.isEmpty) {
+      return const Center(
+        child: Text('Chưa có nội dung', style: TextStyle(color: textLight)),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final spacing = d(8);
+        final cellW = (constraints.maxWidth - spacing * (_cols - 1) - d(16)) / _cols;
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(d(8)),
+          child: Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              for (final item in items)
+                SizedBox(width: cellW, child: _buildAppCard(item)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAppCard(AppItem item) {
+    final checked = _checked[item.id] ?? false;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: d(6), vertical: d(5)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E1E),
+        border: Border.all(color: borderGray),
+        borderRadius: BorderRadius.circular(d(5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => _toggle(item.id, !checked),
+            child: Row(
+              children: [
+                _customCheckbox(checked),
+                SizedBox(width: d(6)),
+                Expanded(
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: textLight, fontSize: d(11)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (item.subActionLabel != null) ...[
+            SizedBox(height: d(6)),
+            SizedBox(
+              height: d(24),
+              child: OutlinedButton(
+                onPressed: () => _onSubAction(item),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: textLight,
+                  side: const BorderSide(color: borderGray),
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(d(4)),
+                  ),
+                ),
+                child: Text(
+                  item.subActionLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: d(10.5)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _customCheckbox(bool checked) {
+    final size = d(17);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: checked ? accentBlue : const Color(0xFF141414),
+        border: Border.all(color: checked ? accentBlue : textLight),
+        borderRadius: BorderRadius.circular(d(3)),
+      ),
+      child: checked
+          ? Icon(Icons.check, size: d(13), color: Colors.white)
+          : null,
+    );
+  }
+
   // ----- Command bar -----
   Widget _buildCommandBar() {
-    final isSysInfo = _mainTabs[_selectedTab] == 'System Information';
-    if (isSysInfo) return const SizedBox.shrink();
-
-    return Container(
-      color: Colors.transparent,
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    return Padding(
+      padding: EdgeInsets.only(top: d(8), bottom: d(2)),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _cmdBtn('Select All', _selectAll, 67),
-              const SizedBox(width: 6),
-              _cmdBtn('Select None', _selectNone, 77),
-              const SizedBox(width: 6),
+              _cmdBtn('Select All', _selectAll, bg: const Color(0xFF2B2B2B)),
+              SizedBox(width: d(6)),
+              _cmdBtn('Select None', _selectNone, bg: const Color(0xFF2B2B2B)),
+              SizedBox(width: d(6)),
               _cmdBtn(
                 'Select none\nfor all tabs',
                 _selectNoneAllTabs,
-                102,
-                bg: Colors.teal.shade800,
+                bg: const Color(0xFF007A87),
+                height: d(38),
                 twoLine: true,
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: d(6)),
               _cmdBtn(
                 'Install',
                 _isDownloading ? null : _installSelected,
-                50,
-                bg: Colors.blue.shade900,
+                bg: const Color(0xFF0000B4),
                 enabled: _hasChecked && !_isDownloading,
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: d(6)),
               _cmdBtn(
                 'Pause',
-                _paused ? null : () => setState(() => _paused = true),
-                47,
-                bg: Colors.orange.shade800,
-                enabled: _isDownloading,
+                _isDownloading && !_paused
+                    ? () => setState(() => _paused = true)
+                    : null,
+                bg: const Color(0xFFD97700),
+                enabled: _isDownloading && !_paused,
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: d(6)),
               _cmdBtn(
                 'Stop',
-                () => setState(() {
-                  _isDownloading = false;
-                  _paused = false;
-                }),
-                45,
-                bg: Colors.red.shade900,
+                _isDownloading
+                    ? () => setState(() {
+                          _isDownloading = false;
+                          _paused = false;
+                        })
+                    : null,
+                bg: const Color(0xFFB40000),
                 enabled: _isDownloading,
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: d(8)),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 210,
-                decoration: BoxDecoration(
-                  border: Border.all(color: borderGray),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 6),
-                    const Text('Temp folder', style: TextStyle(color: textLight, fontSize: 10)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _tempFolder,
-                        style: const TextStyle(color: textLight, fontSize: 10),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    _cmdBtn('Open folder', () {}, 75, bg: Colors.teal.shade800),
-                    const SizedBox(width: 6),
-                  ],
+              _tempFolderBox(),
+              SizedBox(width: d(8)),
+              Padding(
+                padding: EdgeInsets.only(top: d(14)),
+                child: _cmdBtn(
+                  'Refresh Color',
+                  () => setState(() {}),
+                  bg: const Color(0xFF7B1FA2),
                 ),
               ),
-              const SizedBox(width: 8),
-              _cmdBtn('Refresh Color', () {}, 84, bg: Colors.purple.shade900),
-              const SizedBox(width: 8),
+              SizedBox(width: d(8)),
               SizedBox(
-                width: 362,
-                height: 56,
-                child: _cmdBtn(
-                  'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
-                  () {},
-                  362,
-                  bg: Colors.green.shade900,
-                  twoLine: true,
+                width: d(360),
+                height: d(54),
+                child: ElevatedButton(
+                  onPressed: _openSelectedPage,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF007A1F),
+                    foregroundColor: Colors.white,
+                    shadowColor: Colors.transparent,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(d(5)),
+                    ),
+                  ),
+                  child: Text(
+                    'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: d(11.5)),
+                  ),
                 ),
               ),
             ],
@@ -561,11 +901,92 @@ class _MainWindowState extends State<MainWindow>
     );
   }
 
-  Widget _cmdBtn(String label, VoidCallback? onPressed, double width,
-      {Color bg = const Color(0xFF2B2B2B), bool twoLine = false, bool enabled = true}) {
+  void _openSelectedPage() {
+    AppItem? first;
+    for (final a in AppCatalog.all) {
+      if ((_checked[a.id] ?? false) && (a.downloadUrl ?? '').isNotEmpty) {
+        first = a;
+        break;
+      }
+    }
+    final url = first?.downloadUrl;
+    if (url == null) {
+      _showMsg('Hãy tick chọn một ứng dụng trước.', 'Trang download gốc');
+      return;
+    }
+    try {
+      Process.start('rundll32', ['url.dll,FileProtocolHandler', url]);
+    } catch (_) {}
+  }
+
+  Widget _tempFolderBox() {
+    return Container(
+      width: d(300),
+      padding: EdgeInsets.all(d(6)),
+      decoration: BoxDecoration(
+        border: Border.all(color: borderGray),
+        borderRadius: BorderRadius.circular(d(6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Temp folder', style: TextStyle(color: textLight, fontSize: d(10))),
+          SizedBox(height: d(4)),
+          Row(
+            children: [
+              Expanded(child: _driveDropdown()),
+              SizedBox(width: d(6)),
+              _cmdBtn('Open folder', _openFolder, bg: const Color(0xFF007A87)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _driveDropdown() {
+    return Container(
+      height: d(28),
+      padding: EdgeInsets.symmetric(horizontal: d(6)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2B2B2B),
+        border: Border.all(color: borderGray),
+        borderRadius: BorderRadius.circular(d(4)),
+      ),
+      child: DropdownButton<String>(
+        value: _selectedDrive,
+        isDense: true,
+        isExpanded: true,
+        underline: const SizedBox.shrink(),
+        dropdownColor: panelDark,
+        style: TextStyle(color: textLight, fontSize: d(11)),
+        items: _drives.map((root) {
+          final free = getDiskFreeBytes(root);
+          final label = free == null ? root : '$root (${formatGB(free)} free)';
+          return DropdownMenuItem(
+            value: root,
+            child: Text(label, overflow: TextOverflow.ellipsis),
+          );
+        }).toList(),
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() => _applyDrive(v));
+        },
+      ),
+    );
+  }
+
+  Widget _cmdBtn(
+    String label,
+    VoidCallback? onPressed, {
+    Color bg = const Color(0xFF2B2B2B),
+    double? height,
+    bool twoLine = false,
+    bool enabled = true,
+  }) {
     return SizedBox(
-      width: width,
-      height: twoLine ? 40 : 28,
+      height: height ?? d(28),
       child: ElevatedButton(
         onPressed: (enabled && onPressed != null) ? onPressed : null,
         style: ElevatedButton.styleFrom(
@@ -573,96 +994,132 @@ class _MainWindowState extends State<MainWindow>
           foregroundColor: textLight,
           shadowColor: Colors.transparent,
           elevation: 0,
-          padding: EdgeInsets.zero,
+          padding: EdgeInsets.symmetric(horizontal: d(12)),
+          disabledBackgroundColor: bg.withOpacity(0.45),
+          disabledForegroundColor: textLight.withOpacity(0.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(d(5)),
+          ),
         ),
         child: twoLine
             ? Text(label,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 9),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis)
-            : Text(label, style: const TextStyle(fontSize: 11)),
+                style: TextStyle(fontSize: d(10.5), height: 1.15))
+            : Text(label, style: TextStyle(fontSize: d(11.5))),
       ),
     );
   }
 
-  // ----- Progress bar -----
-  Widget _buildProgressBar() {
-    final isSysInfo = _mainTabs[_selectedTab] == 'System Information';
-    if (isSysInfo) return const SizedBox.shrink();
+  // ----- Footer -----
+  Widget _buildFooter() {
+    final guidance = 'Tự giảm DPI để hiển thị toàn bộ: $_scalePercent%';
+    final line1 = _isDownloading || _statusText.isNotEmpty
+        ? (_statusText.isEmpty ? guidance : _statusText)
+        : guidance;
+    final line2 = _isDownloading
+        ? [
+            if (_speedText.isNotEmpty) _speedText,
+            if (_progressText.isNotEmpty) _progressText,
+          ].join('  •  ')
+        : guidance;
 
-    return Container(
-      color: panelDark,
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            _partInfo,
-            style: const TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold, fontSize: 14),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: _progress,
-              minHeight: 20,
-              backgroundColor: const Color(0xFF3E3E3E),
-              valueColor: AlwaysStoppedAnimation(accentBlue),
+    return _panel(
+      child: Padding(
+        padding: EdgeInsets.all(d(10)),
+        child: Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(d(4)),
+              child: LinearProgressIndicator(
+                value: _progress <= 0 ? 0 : _progress,
+                minHeight: d(16),
+                backgroundColor: const Color(0xFF3E3E3E),
+                valueColor: const AlwaysStoppedAnimation<Color>(accentBlue),
+              ),
             ),
-          ),
-          const SizedBox(height: 5),
-          Text(_speedText,
-              style: const TextStyle(color: Colors.cyan, fontWeight: FontWeight.bold, fontSize: 13)),
-          const SizedBox(height: 2),
-          Text(_progressText,
-              style: const TextStyle(color: Color(0xFFCCCCCC), fontWeight: FontWeight.bold, fontSize: 13)),
-          const SizedBox(height: 2),
-          Text(_secondaryProgress,
-              style: const TextStyle(color: Color(0xFF999999), fontStyle: FontStyle.italic, fontSize: 12)),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Text('Build: ', style: TextStyle(color: Color(0xFFF0F0F0), fontSize: 12)),
-              Text(
-                _partInfo.contains('Build:') ? _partInfo : 'Build: ----',
-                style: const TextStyle(color: Color(0xFFF0F0F0), fontSize: 12),
+            SizedBox(height: d(10)),
+            Text(
+              line1,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: cyanInfo,
+                fontWeight: FontWeight.bold,
+                fontSize: d(13),
               ),
-              const Spacer(),
-              const Text('Segments:', style: TextStyle(color: Color(0xFFF0F0F0), fontSize: 11)),
-              const SizedBox(width: 6),
-              DropdownButton<int>(
-                value: _segmentCount,
-                items: [1, 2, 4, 8, 16]
-                    .map((s) => DropdownMenuItem(value: s, child: Text('$s', style: const TextStyle(fontSize: 11))))
-                    .toList(),
-                onChanged: (v) => setState(() => _segmentCount = v ?? 16),
-                style: const TextStyle(fontSize: 11),
+            ),
+            SizedBox(height: d(2)),
+            Text(
+              line2,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: cyanInfo,
+                fontStyle: FontStyle.italic,
+                fontSize: d(11.5),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    height: 18,
-                    color: const Color(0xFF2B2B2B),
-                    child: Row(
-                      children: List.generate(16, (i) {
-                        final active = i < _activeSegments;
-                        return Expanded(
-                          child: Container(
-                            color: active ? accentBlue : const Color(0xFF3E3E3E),
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                ),
+            ),
+            SizedBox(height: d(8)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Build: $_buildText',
+                    style: TextStyle(color: textLight, fontSize: d(12))),
+                SizedBox(width: d(10)),
+                Text('|', style: TextStyle(color: borderGray, fontSize: d(12))),
+                SizedBox(width: d(10)),
+                Text('Segments:',
+                    style: TextStyle(color: textLight, fontSize: d(11.5))),
+                SizedBox(width: d(6)),
+                _segmentsDropdown(),
+              ],
+            ),
+            SizedBox(height: d(6)),
+            _segmentBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _segmentsDropdown() {
+    return Container(
+      height: d(26),
+      padding: EdgeInsets.symmetric(horizontal: d(6)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2B2B2B),
+        border: Border.all(color: borderGray),
+        borderRadius: BorderRadius.circular(d(4)),
+      ),
+      child: DropdownButton<int>(
+        value: _segmentCount,
+        isDense: true,
+        underline: const SizedBox.shrink(),
+        dropdownColor: panelDark,
+        style: TextStyle(color: textLight, fontSize: d(11.5)),
+        items: [1, 2, 4, 8, 16]
+            .map((s) => DropdownMenuItem(value: s, child: Text('$s')))
+            .toList(),
+        onChanged: (v) => setState(() => _segmentCount = v ?? 16),
+      ),
+    );
+  }
+
+  Widget _segmentBar() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(d(3)),
+      child: Container(
+        height: d(12),
+        color: const Color(0xFF2B2B2B),
+        child: Row(
+          children: List.generate(16, (i) {
+            return Expanded(
+              child: Container(
+                color: i < _activeSegments
+                    ? accentBlue
+                    : const Color(0xFF3E3E3E),
               ),
-            ],
-          ),
-        ],
+            );
+          }),
+        ),
       ),
     );
   }
