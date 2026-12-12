@@ -13,13 +13,13 @@ import '../post_install.dart';
 import '../rust_bridge.dart';
 import '../window_fit.dart';
 
-/// Cá»­a sá»• chÃ­nh â€” port giao diá»‡n WPF GMTPC Tools sang Flutter.
+/// Cửa sổ chính — port giao diện WPF GMTPC Tools sang Flutter.
 ///
-/// - Tab rá»i ná»n tá»‘i #262626, tab active chá»¯ vÃ ng.
-/// - LÆ°á»›i app tá»‘i Ä‘a 4 cá»™t trong khung viá»n vÃ ng, card cÃ³ sub-action.
-/// - Scale DPI toÃ n app (dropdown -/+ , Ctrl +/- , Ctrl + mouse wheel).
-/// - Tá»± Ä‘á»™ng resize cá»­a sá»• theo ná»™i dung tab, clamp theo vÃ¹ng lÃ m viá»‡c mÃ n hÃ¬nh
-///   (trá»« Taskbar); ná»™i dung vÆ°á»£t quÃ¡ thÃ¬ cuá»™n trong vÃ¹ng lÆ°á»›i.
+/// - Tab rời nền tối #262626, tab active chữ vàng.
+/// - Lưới app tối đa 4 cột trong khung viền vàng, card có sub-action.
+/// - Scale DPI toàn app (dropdown -/+ , Ctrl +/- , Ctrl + mouse wheel).
+/// - Tự động resize cửa sổ theo nội dung tab, clamp theo vùng làm việc màn hình
+///   (trừ Taskbar); nội dung vượt quá thì cuộn trong vùng lưới.
 class MainWindow extends StatefulWidget {
   const MainWindow({super.key});
 
@@ -28,7 +28,7 @@ class MainWindow extends StatefulWidget {
 }
 
 class _MainWindowState extends State<MainWindow> {
-  // ===================== MÃ u sáº¯c (theo WPF) =====================
+  // ===================== Màu sắc (theo WPF) =====================
   static const Color bgDark = Color(0xFF0F0F0F);
   static const Color panelDark = Color(0xFF1F1F1F);
   static const Color tabBg = Color(0xFF262626);
@@ -41,16 +41,16 @@ class _MainWindowState extends State<MainWindow> {
   static const Color borderGray = Color(0xFF7A7A7A);
   static const Color cyanInfo = Color(0xFF00C8C8);
 
-  // ===================== KÃ­ch thÆ°á»›c thiáº¿t káº¿ (scale = 1.0) =====================
+  // ===================== Kích thước thiết kế (scale = 1.0) =====================
   static const double _designWidth = 990;
   static const double _headerH = 90;
   static const double _tabH = 38;
   static const double _subTabH = 30;
   static const double _commandH = 110;
   static const double _footerH = 138;
-  static const double _chromeH = 40; // title bar + viá»n cá»­a sá»•
+  static const double _chromeH = 40; // title bar + viền cửa sổ
   static const double _rowH = 30;
-  static const double _subRowH = 32; // hÃ ng cÃ³ nÃºt phá»¥ trong card
+  static const double _subRowH = 32; // hàng có nút phụ trong card
   static const int _cols = 4;
 
   static const List<String> _mainTabs = [
@@ -78,15 +78,15 @@ class _MainWindowState extends State<MainWindow> {
     70, 80, 90, 100, 110, 120, 130, 150, 175, 200,
   ];
 
-  // ===================== Tráº¡ng thÃ¡i =====================
-  int _selectedTab = 5; // má»Ÿ máº·c Ä‘á»‹nh tab System (giá»‘ng áº£nh máº«u)
+  // ===================== Trạng thái =====================
+  int _selectedTab = 5; // mở mặc định tab System (giống ảnh mẫu)
   int _selectedWindowsSubTab = 0;
   final Map<String, bool> _checked = {};
 
-  double _scaleFactor = 1.0; // máº·c Ä‘á»‹nh 100% Ä‘á»ƒ hiá»ƒn thá»‹ toÃ n bá»™ checkbox
+  double _scaleFactor = 1.0; // mặc định 100% để hiển thị toàn bộ checkbox
   bool _darkThemeWindows = false;
 
-  // Keys Ä‘o chiá»u cao tháº­t cá»§a tá»«ng khá»‘i Ä‘á»ƒ resize cá»­a sá»• vá»«a khÃ­t ná»™i dung
+  // Keys đo chiều cao thật của từng khối để resize cửa sổ vừa khít nội dung
   final GlobalKey _headerKey = GlobalKey();
   final GlobalKey _tabsBlockKey = GlobalKey();
   final GlobalKey _tabsRowKey = GlobalKey();
@@ -120,7 +120,7 @@ class _MainWindowState extends State<MainWindow> {
   bool get _isWindowsTab => _mainTabs[_selectedTab] == 'Windows';
   bool get _hasChecked => _checked.values.any((v) => v);
 
-  /// NhÃ¢n kÃ­ch thÆ°á»›c thiáº¿t káº¿ vá»›i scaleFactor hiá»‡n táº¡i.
+  /// Nhân kích thước thiết kế với scaleFactor hiện tại.
   double d(double v) => v * _scaleFactor;
 
   int get _scalePercent => (_scaleFactor * 100).round();
@@ -183,7 +183,7 @@ class _MainWindowState extends State<MainWindow> {
   // ===================== Scale DPI =====================
 
   void _setScale(double v) {
-    final snapped = (v.clamp(0.7, 2.0) * 20).round() / 20; // bÆ°á»›c 5%
+    final snapped = (v.clamp(0.7, 2.0) * 20).round() / 20; // bước 5%
     if ((snapped - _scaleFactor).abs() < 0.001) return;
     setState(() => _scaleFactor = snapped);
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
@@ -218,7 +218,7 @@ class _MainWindowState extends State<MainWindow> {
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     if (!HardwareKeyboard.instance.isControlPressed) return;
-    // LÄƒn lÃªn = zoom in, lÄƒn xuá»‘ng = zoom out
+    // Lăn lên = zoom in, lăn xuống = zoom out
     if (event.scrollDelta.dy < 0) {
       _zoomIn();
     } else if (event.scrollDelta.dy > 0) {
@@ -226,7 +226,7 @@ class _MainWindowState extends State<MainWindow> {
     }
   }
 
-  // ===================== Auto-fit cá»­a sá»• =====================
+  // ===================== Auto-fit cửa sổ =====================
 
   List<AppItem> _currentTabItems() {
     if (_isWindowsTab) {
@@ -238,7 +238,7 @@ class _MainWindowState extends State<MainWindow> {
   double? _heightOf(GlobalKey key) => key.currentContext?.size?.height;
   double? _widthOf(GlobalKey key) => key.currentContext?.size?.width;
 
-  /// Chiá»u cao lÆ°á»›i theo sá»‘ Ä‘o tháº­t cá»§a card (fallback theo háº±ng sá»‘ thiáº¿t káº¿).
+  /// Chiều cao lưới theo số đo thật của card (fallback theo hằng số thiết kế).
   double _measuredGridHeight(List<AppItem> items) {
     if (items.isEmpty) return d(56);
     final normalH = _heightOf(_normalCardKey) ?? d(_rowH);
@@ -251,14 +251,14 @@ class _MainWindowState extends State<MainWindow> {
       total += rowItems.any((e) => e.subActions.isNotEmpty) ? subH : normalH;
     }
     total += (rows - 1) * d(8); // runSpacing
-    return total + d(16) + d(3); // padding cuá»™n + viá»n khung vÃ ng
+    return total + d(16) + d(3); // padding cuộn + viền khung vàng
   }
 
-  /// Äo chiá»u cao THáº¬T cá»§a toÃ n bá»™ ná»™i dung (header/tab/command/footer/card)
-  /// rá»“i resize cá»­a sá»• Ä‘á»ƒ hiá»ƒn thá»‹ 100% checkbox. Chá»‰ khi cháº¡m tráº§n
-  /// visibleSize (Ä‘Ã£ trá»« Taskbar) má»›i giá»¯ nguyÃªn khung vÃ  cuá»™n trong lÆ°á»›i.
-  /// Giá»¯ nguyÃªn vá»‹ trÃ­ neo hiá»‡n táº¡i, chá»‰ dá»‹ch lÃªn/trÃ¡i náº¿u Ä‘Ã¡y/pháº£i trÃ n
-  /// ra khá»i vÃ¹ng hiá»ƒn thá»‹.
+  /// Đo chiều cao THẬT của toàn bộ nội dung (header/tab/command/footer/card)
+  /// rồi resize cửa sổ để hiển thị 100% checkbox. Chỉ khi chạm trần
+  /// visibleSize (đã trừ Taskbar) mới giữ nguyên khung và cuộn trong lưới.
+  /// Giữ nguyên vị trí neo hiện tại, chỉ dịch lên/trái nếu đáy/phải tràn
+  /// ra khỏi vùng hiển thị.
   Future<void> _autoFitWindow() async {
     if (!mounted || _fitting) return;
     _fitting = true;
@@ -278,8 +278,8 @@ class _MainWindowState extends State<MainWindow> {
       final footerH = _isSysInfoTab ? 0.0 : (_heightOf(_footerKey) ?? d(_footerH));
       final gridH = _measuredGridHeight(items);
 
-      // header + khoáº£ng cÃ¡ch d(8) + padding panel d(8)*2 + tabs + gap d(6)
-      // + lÆ°á»›i + command + footer
+      // header + khoảng cách d(8) + padding panel d(8)*2 + tabs + gap d(6)
+      // + lưới + command + footer
       final neededContentH = headerH +
           d(8) +
           d(16) +
@@ -289,7 +289,7 @@ class _MainWindowState extends State<MainWindow> {
           commandH +
           footerH;
 
-      // Pháº§n khung cá»­a sá»• (title bar + viá»n): Ä‘o tá»« kÃ­ch thÆ°á»›c cá»­a sá»• tháº­t
+      // Phần khung cửa sổ (title bar + viền): đo từ kích thước cửa sổ thật
       var chromeH = _chromeH;
       var chromeW = 16.0;
       try {
@@ -316,7 +316,7 @@ class _MainWindowState extends State<MainWindow> {
 
       await windowManager.setSize(Size(targetW, targetH));
 
-      // Giá»¯ neo hiá»‡n táº¡i; chá»‰ dá»‹ch khi trÃ n khá»i vÃ¹ng hiá»ƒn thá»‹ kháº£ dá»¥ng
+      // Giữ neo hiện tại; chỉ dịch khi tràn khỏi vùng hiển thị khả dụng
       try {
         final pos = await windowManager.getPosition();
         var x = pos.dx;
@@ -332,7 +332,7 @@ class _MainWindowState extends State<MainWindow> {
         }
       } catch (_) {}
     } catch (_) {
-      // Bá» qua lá»—i resize (khÃ´ng cháº·n UI)
+      // Bỏ qua lỗi resize (không chặn UI)
     } finally {
       _fitting = false;
     }
@@ -351,7 +351,7 @@ class _MainWindowState extends State<MainWindow> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
   }
 
-  // ===================== Chá»n app / cÃ i Ä‘áº·t =====================
+  // ===================== Chọn app / cài đặt =====================
 
   void _toggle(String id, bool value) {
     setState(() => _checked[id] = value);
@@ -384,7 +384,7 @@ class _MainWindowState extends State<MainWindow> {
 
   Future<void> _installSelected() async {
     if (!_rustLoaded) {
-      _showMsg('Rust download engine chÆ°a sáºµn sÃ ng (thiáº¿u gmtp_downloader.exe).', 'Lá»—i');
+      _showMsg('Rust download engine chưa sẵn sàng (thiếu gmtp_downloader.exe).', 'Lỗi');
       return;
     }
     if (!_hasChecked) return;
@@ -394,7 +394,7 @@ class _MainWindowState extends State<MainWindow> {
       _paused = false;
       _progress = 0;
       _activeSegments = 0;
-      _statusText = 'Báº¯t Ä‘áº§u cÃ i Ä‘áº·t...';
+      _statusText = 'Bắt đầu cài đặt...';
       _speedText = '';
       _progressText = '';
     });
@@ -413,7 +413,7 @@ class _MainWindowState extends State<MainWindow> {
       setState(() {
         _isDownloading = false;
         _progress = 1;
-        _statusText = 'HoÃ n táº¥t táº¥t cáº£!';
+        _statusText = 'Hoàn tất tất cả!';
         _progressText = '';
         _speedText = '';
       });
@@ -422,15 +422,15 @@ class _MainWindowState extends State<MainWindow> {
 
   Future<void> _installItem(AppItem item) async {
     setState(() {
-      _statusText = 'Äang táº£i ${item.label}...';
+      _statusText = 'Đang tải ${item.label}...';
       _speedText = '';
       _progressText = '';
     });
 
     if (item.downloadUrl == null || item.downloadUrl!.isEmpty) {
       if (postInstallIds.contains(item.id)) {
-        // CÃ¡c app khÃ´ng cÃ³ installer riÃªng (vd: Activate/Deactivate/Pause Windows, Foxit)
-        // chá»‰ cÃ³ logic post-install â€” cháº¡y trá»±c tiáº¿p.
+        // Các app không có installer riêng (vd: Activate/Deactivate/Pause Windows, Foxit)
+        // chỉ có logic post-install — chạy trực tiếp.
         await runPostInstall(item.id, PostInstallContext(
           tempFolder: _tempFolder,
           desktopPath: _desktopPath,
@@ -438,7 +438,7 @@ class _MainWindowState extends State<MainWindow> {
         ));
         return;
       }
-      setState(() => _statusText = '${item.label}: khÃ´ng cÃ³ link trá»±c tiáº¿p.');
+      setState(() => _statusText = '${item.label}: không có link trực tiếp.');
       await Future.delayed(const Duration(seconds: 1));
       return;
     }
@@ -473,18 +473,18 @@ class _MainWindowState extends State<MainWindow> {
 
       if (_paused) {
         await _bridge.cancel();
-        if (mounted) setState(() => _statusText = 'ÄÃ£ táº¡m dá»«ng.');
+        if (mounted) setState(() => _statusText = 'Đã tạm dừng.');
         return;
       }
 
       setState(() {
-        _statusText = 'Äang cÃ i Ä‘áº·t ${item.label}...';
+        _statusText = 'Đang cài đặt ${item.label}...';
         _speedText = '';
       });
 
       await _runInstaller(dest, item.installArgs ?? '');
 
-      // Cháº¡y logic "sau khi cÃ i" (post-install) â€” installer Ä‘Ã£ cháº¡y xong.
+      // Chạy logic "sau khi cài" (post-install) — installer đã chạy xong.
       await runPostInstall(item.id, PostInstallContext(
         tempFolder: _tempFolder,
         desktopPath: _desktopPath,
@@ -493,7 +493,7 @@ class _MainWindowState extends State<MainWindow> {
 
       if (mounted) {
         setState(() {
-          _statusText = '${item.label} hoÃ n táº¥t!';
+          _statusText = '${item.label} hoàn tất!';
           _progressText = '';
         });
       }
@@ -502,14 +502,17 @@ class _MainWindowState extends State<MainWindow> {
         File(dest).delete();
       } catch (_) {}
     } catch (e) {
-      if (mounted) setState(() => _statusText = 'Lá»—i ${item.label}: $e');
+      if (mounted) setState(() => _statusText = 'Lỗi ${item.label}: $e');
     }
   }
 
   Future<void> _runInstaller(String path, String args) async {
     if (!File(path).existsSync()) return;
-    final proc = await Process.start(path, args.isEmpty ? const <String>[] : [args], runInShell: true);
-    await proc.exitCode; // Chá» installer káº¿t thÃºc (Process.WaitForExit)
+    // Tách chuỗi argument như ProcessStartInfo.Arguments của WPF
+    // (vd: "/s /a /u /o /quiet /skipdlgst" -> từng token riêng).
+    final argList = args.split(' ').where((a) => a.isNotEmpty).toList();
+    final proc = await Process.start(path, argList, runInShell: true);
+    await proc.exitCode; // Chờ installer kết thúc (Process.WaitForExit)
     await Future.delayed(const Duration(seconds: 2));
   }
 
@@ -575,7 +578,7 @@ class _MainWindowState extends State<MainWindow> {
     }
   }
 
-  // ---------- Helpers chung cho cÃ¡c SubAction handler ----------
+  // ---------- Helpers chung cho các SubAction handler ----------
 
   String get _desktopPath {
     final home = Platform.environment['USERPROFILE'];
@@ -651,78 +654,78 @@ class _MainWindowState extends State<MainWindow> {
     }
   }
 
-  // ---------- Handler tá»«ng loáº¡i SubAction ----------
+  // ---------- Handler từng loại SubAction ----------
 
   Future<void> _downloadAndRun(SubAction sa) async {
     final dest = '$_tempFolder/${sa.fileName ?? sa.label}';
-    setState(() => _statusText = 'Äang táº£i ${sa.fileName ?? sa.label}...');
+    setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label}...');
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} Ä‘Ã£ táº£i xong. Äang cháº¡y...');
+      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...');
       final proc = await Process.start(dest, const []);
       final code = await proc.exitCode;
       setState(() => _statusText =
-          code == 0 ? '${sa.fileName ?? sa.label} hoÃ n táº¥t!' : 'MÃ£ lá»—i: $code');
+          code == 0 ? '${sa.fileName ?? sa.label} hoàn tất!' : 'Mã lỗi: $code');
       try {
         File(dest).delete();
       } catch (_) {}
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
   }
 
   Future<void> _downloadRunWithArgs(SubAction sa) async {
     final dest = '$_tempFolder/${sa.fileName ?? sa.label}';
-    setState(() => _statusText = 'Äang táº£i ${sa.fileName ?? sa.label}...');
+    setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label}...');
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} Ä‘Ã£ táº£i xong. Äang cháº¡y...');
+      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...');
       final proc = await Process.start(dest, [sa.args!]);
       final code = await proc.exitCode;
       setState(() => _statusText =
-          code == 0 ? '${sa.fileName ?? sa.label} hoÃ n táº¥t!' : 'MÃ£ lá»—i: $code');
+          code == 0 ? '${sa.fileName ?? sa.label} hoàn tất!' : 'Mã lỗi: $code');
       try {
         File(dest).delete();
       } catch (_) {}
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
   }
 
   Future<void> _downloadToDesktop(SubAction sa) async {
     final dest = '$_desktopPath/${sa.fileName ?? sa.label}';
-    setState(() => _statusText = 'Äang táº£i ${sa.fileName ?? sa.label} vá» Desktop...');
+    setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label} về Desktop...');
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} Ä‘Ã£ táº£i vá» Desktop!');
+      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải về Desktop!');
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
   }
 
   Future<void> _runExternalFile(SubAction sa) async {
     final path = sa.fixedPath!;
     if (!File(path).existsSync()) {
-      setState(() => _statusText = 'KhÃ´ng tÃ¬m tháº¥y file: $path');
+      setState(() => _statusText = 'Không tìm thấy file: $path');
       return;
     }
-    setState(() => _statusText = 'Äang cháº¡y file...');
+    setState(() => _statusText = 'Đang chạy file...');
     final proc = await Process.start(path, const []);
     final code = await proc.exitCode;
     setState(() => _statusText =
-        code == 0 ? 'HoÃ n táº¥t' : 'MÃ£ lá»—i: $code');
+        code == 0 ? 'Hoàn tất' : 'Mã lỗi: $code');
   }
 
   Future<void> _runPowerShellRunAs(SubAction sa) async {
     if (!await _isAdmin()) {
-      setState(() => _statusText = 'Cáº§n quyá»n Administrator Ä‘á»ƒ cháº¡y lá»‡nh nÃ y.');
+      setState(() => _statusText = 'Cần quyền Administrator để chạy lệnh này.');
       return;
     }
     final c = sa.command!;
     final start = c.indexOf('"');
     final end = c.lastIndexOf('"');
     final command = c.substring(start + 1, end);
-    setState(() => _statusText = 'Äang cháº¡y lá»‡nh...');
+    setState(() => _statusText = 'Đang chạy lệnh...');
     try {
       final proc = await Process.start('powershell.exe', [
         '-NoProfile',
@@ -733,9 +736,9 @@ class _MainWindowState extends State<MainWindow> {
       ]);
       final code = await proc.exitCode;
       setState(() => _statusText =
-          code == 0 ? 'Lá»‡nh Ä‘Ã£ cháº¡y xong!' : 'MÃ£ lá»—i: $code');
+          code == 0 ? 'Lệnh đã chạy xong!' : 'Mã lỗi: $code');
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
   }
 
@@ -757,7 +760,7 @@ class _MainWindowState extends State<MainWindow> {
             onPressed: () async {
               try {
                 await Clipboard.setData(ClipboardData(text: value));
-                setState(() => _statusText = 'ÄÃ£ copy: $value');
+                setState(() => _statusText = 'Đã copy: $value');
               } catch (_) {}
             },
           ),
@@ -794,40 +797,40 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   Future<void> _runBidPatchAndOpenBid() async {
-    setState(() => _statusText = 'Click vÃ o nÃºt Install rá»“i táº¯t');
+    setState(() => _statusText = 'Click vào nút Install rồi tắt');
     await Future.delayed(const Duration(seconds: 1));
-    setState(() => _statusText = 'Äang táº£i BID patch...');
+    setState(() => _statusText = 'Đang tải BID patch...');
     const patchUrl = 'https://github.com/ghostminhtoan/MMT/releases/download/activate/Bulk.image.downloader.patch.exe';
     final patchPath = '$_tempFolder/Bulk.image.downloader.patch.exe';
     try {
       await _downloadFile(patchUrl, patchPath);
-      setState(() => _statusText = 'Äang cháº¡y BID patch...');
+      setState(() => _statusText = 'Đang chạy BID patch...');
       final proc = await Process.start(patchPath, const []);
       final code = await proc.exitCode;
       setState(() => _statusText =
-          code == 0 ? 'Patch BID hoÃ n táº¥t!' : 'MÃ£ lá»—i: $code');
+          code == 0 ? 'Patch BID hoàn tất!' : 'Mã lỗi: $code');
       try {
         File(patchPath).delete();
       } catch (_) {}
-      setState(() => _statusText = 'Äang chá» BID táº¯t...');
+      setState(() => _statusText = 'Đang chờ BID tắt...');
       await _waitForProcessExitByName('BID');
       await Future.delayed(const Duration(seconds: 1));
       final bidExe = '${Platform.environment['ProgramFiles']}\\Bulk Image Downloader\\BID.exe';
       if (File(bidExe).existsSync()) {
-        setState(() => _statusText = 'Äang má»Ÿ BID...');
+        setState(() => _statusText = 'Đang mở BID...');
         try {
           await Process.start(bidExe, const []);
         } catch (_) {}
       } else {
-        setState(() => _statusText = 'KhÃ´ng tÃ¬m tháº¥y BID.exe');
+        setState(() => _statusText = 'Không tìm thấy BID.exe');
       }
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
   }
 
   Future<void> _runDefenderControl() async {
-    setState(() => _statusText = 'Báº­t táº¯t quÃ¡ trÃ¬nh Defender Control...');
+    setState(() => _statusText = 'Bật tắt quá trình Defender Control...');
     if (await _isAdmin()) {
       await _addDefenderExclusion(_tempFolder);
       await _addDefenderExclusion('${Platform.environment['ProgramFiles(x86)']}\\DefenderControl');
@@ -836,14 +839,14 @@ class _MainWindowState extends State<MainWindow> {
     final vbsPath = '$_tempFolder/windefend off.vbs';
     try {
       await _downloadFile(vbsUrl, vbsPath);
-      setState(() => _statusText = 'Äang cháº¡y windefend off.vbs...');
+      setState(() => _statusText = 'Đang chạy windefend off.vbs...');
       final proc = await Process.start('cscript.exe', ['"$vbsPath"']);
       await proc.exitCode;
       try {
         File(vbsPath).delete();
       } catch (_) {}
     } catch (e) {
-      setState(() => _statusText = 'Lá»—i: $e');
+      setState(() => _statusText = 'Lỗi: $e');
     }
     final proceed = await _confirmDefenderControl();
     if (proceed ?? false) {
@@ -851,17 +854,17 @@ class _MainWindowState extends State<MainWindow> {
     final exePath = '$_tempFolder/Defender Control.exe';
       try {
         await _downloadFile(exeUrl, exePath);
-        setState(() => _statusText = 'Äang cháº¡y Defender Control...');
+        setState(() => _statusText = 'Đang chạy Defender Control...');
         final proc = await Process.start(exePath, ['/s -p1111']);
         await proc.exitCode;
         try {
           File(exePath).delete();
         } catch (_) {}
       } catch (e) {
-        setState(() => _statusText = 'Lá»—i: $e');
+        setState(() => _statusText = 'Lỗi: $e');
       }
     }
-    setState(() => _statusText = 'hoÃ n thÃ nh quÃ¡ trÃ¬nh Defender Control!');
+    setState(() => _statusText = 'hoàn thành quá trình Defender Control!');
   }
 
   Future<bool?> _confirmDefenderControl() async {
@@ -870,7 +873,7 @@ class _MainWindowState extends State<MainWindow> {
       builder: (context) => AlertDialog(
         backgroundColor: panelDark,
         title: const Text('Defender Control', style: TextStyle(color: textLight)),
-        content: const Text('Náº¿u Ä‘Ã£ táº¯t tamper protection thÃ¬ báº¥m Yes Ä‘á»ƒ táº£i Defender Control vÃ o'),
+        content: const Text('Nếu đã tắt tamper protection thì bấm Yes để tải Defender Control vào'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -963,7 +966,7 @@ class _MainWindowState extends State<MainWindow> {
                 Padding(
                   padding: EdgeInsets.only(top: d(6)),
                   child: Text(
-                    'TÃ¡c giáº£: Ma Minh ToÃ n 1993',
+                    'Tác giả: Ma Minh Toàn 1993',
                     style: TextStyle(color: const Color(0xFF7BC47F), fontSize: d(12)),
                   ),
                 ),
@@ -971,16 +974,16 @@ class _MainWindowState extends State<MainWindow> {
                 Padding(
                   padding: EdgeInsets.only(top: d(3)),
                   child: _smallBtn(
-                    'á»¦ng há»™ tÃ¡c giáº£',
+                    'Ủng hộ tác giả',
                     bg: const Color(0xFF14632B),
-                    onPressed: () => _showMsg('Cáº£m Æ¡n Ä‘Ã£ á»§ng há»™ tÃ¡c giáº£!', 'á»¦ng há»™'),
+                    onPressed: () => _showMsg('Cảm ơn đã ủng hộ tác giả!', 'Ủng hộ'),
                   ),
                 ),
                 const Spacer(),
                 SizedBox(
                   width: d(250),
                   child: Text(
-                    'Windows Defender: khÃ´ng cáº§n táº¯t\nAntivirus khÃ¡c pháº£i táº¯t',
+                    'Windows Defender: không cần tắt\nAntivirus khác phải tắt',
                     style: TextStyle(
                       color: cyanInfo,
                       fontSize: d(13),
@@ -1002,8 +1005,8 @@ class _MainWindowState extends State<MainWindow> {
                 SizedBox(width: d(4)),
                 _smallBtn('+', onPressed: _zoomIn, width: d(26)),
                 SizedBox(width: d(22)),
-                // Toggle tá»± váº½ (kÃ­ch thÆ°á»›c scale tuyáº¿n tÃ­nh, khÃ´ng bá»‹ chiá»u cao
-                // tá»‘i thiá»ƒu máº·c Ä‘á»‹nh cá»§a Switch phÃ¡ vá»¡ phÃ©p Ä‘o auto-fit)
+                // Toggle tự vẽ (kích thước scale tuyến tính, không bị chiều cao
+                // tối thiểu mặc định của Switch phá vỡ phép đo auto-fit)
                 GestureDetector(
                   onTap: () =>
                       setState(() => _darkThemeWindows = !_darkThemeWindows),
@@ -1105,7 +1108,7 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  // ----- Tabs + lÆ°á»›i -----
+  // ----- Tabs + lưới -----
   Widget _buildTabsPanel() {
     return _panel(
       child: Padding(
@@ -1205,10 +1208,10 @@ class _MainWindowState extends State<MainWindow> {
       padding: EdgeInsets.all(d(10)),
       child: Text(
         'GMTPC Tools\n'
-        'MÃ¡y tÃ­nh: $computer\n'
-        'NgÆ°á»i dÃ¹ng: $user\n'
-        'Há»‡ Ä‘iá»u hÃ nh: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n'
-        'ThÆ° má»¥c táº¡m: $_tempFolder',
+        'Máy tính: $computer\n'
+        'Người dùng: $user\n'
+        'Hệ điều hành: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n'
+        'Thư mục tạm: $_tempFolder',
         style: TextStyle(color: textLight, fontSize: d(12), height: 1.5),
       ),
     );
@@ -1218,10 +1221,10 @@ class _MainWindowState extends State<MainWindow> {
     final items = _currentTabItems();
     if (items.isEmpty) {
       return const Center(
-        child: Text('ChÆ°a cÃ³ ná»™i dung', style: TextStyle(color: textLight)),
+        child: Text('Chưa có nội dung', style: TextStyle(color: textLight)),
       );
     }
-    // Card Ä‘áº§u tiÃªn má»—i loáº¡i Ä‘Æ°á»£c gáº¯n key Ä‘á»ƒ Ä‘o chiá»u cao tháº­t khi auto-fit
+    // Card đầu tiên mỗi loại được gắn key để đo chiều cao thật khi auto-fit
     String? firstNormalId;
     String? firstSubId;
     for (final it in items) {
@@ -1428,7 +1431,7 @@ class _MainWindowState extends State<MainWindow> {
                     ),
                   ),
                   child: Text(
-                    'Máº¡ng cháº­m thÃ¬ chá»n nÃºt rá»“i click\nvÃ o Ä‘Ã¢y Ä‘á»ƒ Ä‘áº¿n trang download gá»‘c',
+                    'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: d(11.5)),
                   ),
@@ -1451,7 +1454,7 @@ class _MainWindowState extends State<MainWindow> {
     }
     final url = first?.downloadUrl;
     if (url == null) {
-      _showMsg('HÃ£y tick chá»n má»™t á»©ng dá»¥ng trÆ°á»›c.', 'Trang download gá»‘c');
+      _showMsg('Hãy tick chọn một ứng dụng trước.', 'Trang download gốc');
       return;
     }
     try {
@@ -1554,7 +1557,7 @@ class _MainWindowState extends State<MainWindow> {
 
   // ----- Footer -----
   Widget _buildFooter() {
-    final guidance = 'Tá»± giáº£m DPI Ä‘á»ƒ hiá»ƒn thá»‹ toÃ n bá»™: $_scalePercent%';
+    final guidance = 'Tự giảm DPI để hiển thị toàn bộ: $_scalePercent%';
     final line1 = _isDownloading || _statusText.isNotEmpty
         ? (_statusText.isEmpty ? guidance : _statusText)
         : guidance;
@@ -1562,7 +1565,7 @@ class _MainWindowState extends State<MainWindow> {
         ? [
             if (_speedText.isNotEmpty) _speedText,
             if (_progressText.isNotEmpty) _progressText,
-          ].join('  â€¢  ')
+          ].join('  •  ')
         : guidance;
 
     return _panel(

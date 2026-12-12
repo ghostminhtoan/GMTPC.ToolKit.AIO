@@ -128,6 +128,8 @@ class AppCatalog {
     AppItem(
       id: 'ChkOfficeSoftmaker',
       label: 'Office Softmaker',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Office.Softmaker.exe',
+      installArgs: '/passive',
       category: 'Office',
     ),
     AppItem(
@@ -139,6 +141,7 @@ class AppCatalog {
       id: 'ChkGMTPCFonts',
       label: 'GMTPC Fonts',
       downloadUrl: 'https://github.com/ghostminhtoan/Subtitle-draft-GMTPC/releases/download/subtitle.materials/GMTPC-FONTS.exe',
+      installArgs: '',
       category: 'Office',
     ),
     AppItem(
@@ -231,21 +234,29 @@ class AppCatalog {
     AppItem(
       id: 'ChkPotPlayer',
       label: 'PotPlayer',
+      downloadUrl: 'https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe',
+      installArgs: '/S',
       category: 'Multimedia',
     ),
     AppItem(
       id: 'ChkFastStone',
       label: 'FastStone Capture',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/FastStone.Capture.exe',
+      installArgs: '/silent',
       category: 'Multimedia',
     ),
     AppItem(
       id: 'ChkFoxit',
       label: 'Foxit PDF Reader',
+      downloadUrl: 'https://cdn01.foxitsoftware.com/product/reader/desktop/win/2025.2.0/FoxitPDFReader20252_L10N_Setup_Prom_x64.exe',
+      installArgs: '/quiet',
       category: 'Multimedia',
     ),
     AppItem(
       id: 'ChkBandiview',
       label: 'Bandiview (Picture viewer)',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Bandiview.exe',
+      installArgs: '/silent',
       category: 'Multimedia',
     ),
 
@@ -253,6 +264,8 @@ class AppCatalog {
     AppItem(
       id: 'ChkMMTApps',
       label: 'MMT Apps',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/MMT.Apps.exe',
+      installArgs: '/passive',
       subActions: [
         SubAction(
           id: 'BtnBackupRestoreMklinkMMT',
@@ -268,6 +281,7 @@ class AppCatalog {
       id: 'ChkDISMPP',
       label: 'DISM++',
       downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/DISM++.exe',
+      installArgs: '/s',
       subActions: [
         SubAction(
           id: 'BtnDefenderControl',
@@ -280,6 +294,8 @@ class AppCatalog {
     AppItem(
       id: 'ChkComfortClipboardPro',
       label: 'Comfort Clipboard Pro',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Comfort.Clipboard.Pro.7.0.2.exe',
+      installArgs: '/passive',
       category: 'System',
     ),
     AppItem(
@@ -299,6 +315,7 @@ class AppCatalog {
       id: 'ChkMemReduct',
       label: 'MemReduct',
       downloadUrl: 'https://github.com/henrypp/memreduct/releases/download/v.3.5.2/memreduct-3.5.2-setup.exe',
+      installArgs: '/S',
       category: 'System',
     ),
     AppItem(
@@ -319,6 +336,7 @@ class AppCatalog {
       id: 'ChkGoogleDrive',
       label: 'Google Drive',
       downloadUrl: 'https://dl.google.com/drive-file-stream/GoogleDriveSetup.exe',
+      installArgs: '--silent',
       category: 'System',
     ),
     AppItem(
@@ -340,11 +358,15 @@ class AppCatalog {
     AppItem(
       id: 'ChkAomeiPartitionAssistant',
       label: 'AOMEI Partition Assistant',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/AOMEI.Partition.Assistant.exe',
+      installArgs: '/passive',
       category: 'Partition',
     ),
     AppItem(
       id: 'ChkDiskGenius',
       label: 'Disk Genius',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/WinPE/Disk.Genius.exe',
+      installArgs: '/s',
       category: 'Partition',
     ),
 
@@ -352,26 +374,36 @@ class AppCatalog {
     AppItem(
       id: 'ChkProcessLasso',
       label: 'Process Lasso',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Process.Lasso.exe',
+      installArgs: '/s',
       category: 'Gaming',
     ),
     AppItem(
       id: 'ChkThrottlestop',
       label: 'Throttlestop',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Throttlestop.exe',
+      installArgs: '/s',
       category: 'Gaming',
     ),
     AppItem(
       id: 'ChkMSIAfterburner',
       label: 'MSI Afterburner',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/MSI.Afterburner.exe',
+      installArgs: '',
       category: 'Gaming',
     ),
     AppItem(
       id: 'ChkLeagueOfLegends',
       label: 'League of Legends VN',
+      downloadUrl: 'https://lol.secure.dyn.riotcdn.net/channels/public/x/installer/current/live.vn2.exe',
+      installArgs: '',
       category: 'Gaming',
     ),
     AppItem(
       id: 'ChkPorofessor',
       label: 'Porofessor',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/Porofessor.exe',
+      installArgs: '',
       category: 'Gaming',
     ),
     AppItem(
@@ -458,6 +490,7 @@ class AppCatalog {
       id: 'ChkBrave',
       label: 'Brave',
       downloadUrl: 'https://laptop-updates.brave.com/download/BRV010?bitness=64',
+      installArgs: '',
       category: 'Browser',
     ),
 
@@ -465,26 +498,36 @@ class AppCatalog {
     AppItem(
       id: 'ChkUltraviewer',
       label: 'Ultraviewer',
+      downloadUrl: 'https://dl2.ultraviewer.net/UltraViewer_setup_6.6_vi.exe',
+      installArgs: '/silent',
       category: 'Remote Desktop',
     ),
     AppItem(
       id: 'ChkTeamViewerQS',
       label: 'TeamViewer QuickSupport',
+      downloadUrl: 'https://dl.teamviewer.com/download/TeamViewerQS_x64.exe',
+      installArgs: '',
       category: 'Remote Desktop',
     ),
     AppItem(
       id: 'ChkTeamViewerFull',
       label: 'TeamViewer Full',
+      downloadUrl: 'https://tinyurl.com/teamviewerlatest',
+      installArgs: '/S /V/qn',
       category: 'Remote Desktop',
     ),
     AppItem(
       id: 'ChkAnyDesk',
       label: 'AnyDesk',
+      downloadUrl: 'https://tinyurl.com/anydesk621',
+      installArgs: '',
       category: 'Remote Desktop',
     ),
     AppItem(
       id: 'ChkVMWare162Lite',
       label: 'VMWare 16.2 lite',
+      downloadUrl: 'https://github.com/ghostminhtoan/MMT/releases/download/v1.0/VMware_Workstation_16.2.2_Lite_Eng_._Rus.exe',
+      installArgs: '',
       category: 'Remote Desktop',
     ),
 
