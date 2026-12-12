@@ -446,6 +446,15 @@ class _MainWindowState extends State<MainWindow> {
     final dest = '$_tempFolder${_safeFileName(item.label)}';
     final segments = _segmentCount.clamp(1, 16);
 
+    // IDM (WPF Step 1-2): đóng IDM đang chạy + xoá IDMan.exe.bak trước khi tải.
+    if (item.id == 'ChkInstallIDM') {
+      await prepareIdmInstall(PostInstallContext(
+        tempFolder: _tempFolder,
+        desktopPath: _desktopPath,
+        setStatus: (m) => setState(() => _statusText = m),
+      ));
+    }
+
     try {
       await for (final p in _bridge.downloadStart(
         url: item.downloadUrl!,
@@ -612,9 +621,12 @@ class _MainWindowState extends State<MainWindow> {
 
   bool _processExistsByName(String name) {
     try {
-      final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $name', '/FO', 'CSV', '/NH']);
-      final out = res.stdout as String;
-      return out.contains('"$name"');
+      // tasklist báo IMAGENAME dạng 'IDMan.exe'/'BID.exe' — chuẩn hoá '.exe'
+      // + so khớp không phân biệt hoa thường (như GetProcessesByName của WPF).
+      final exe = name.toLowerCase().endsWith('.exe') ? name : '$name.exe';
+      final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $exe', '/FO', 'CSV', '/NH']);
+      final out = (res.stdout as String).toLowerCase();
+      return out.contains('"${exe.toLowerCase()}"');
     } catch (_) {
       return false;
     }

@@ -110,20 +110,19 @@ Future<void> _deleteFile(String path) async {
   } catch (_) {}
 }
 
-/// Chờ file biến mất (timeout sau).
-Future<void> _waitForFileGone(String path, {Duration timeout = const Duration(seconds: 30)}) async {
-  final deadline = DateTime.now().add(timeout);
-  while (DateTime.now().isBefore(deadline)) {
-    if (!_fileExists(path)) return;
-    await Future.delayed(const Duration(milliseconds: 500));
-  }
+/// Chuẩn hoá tên tiến trình: 'idman' -> 'IDMan.exe' để so khớp với tasklist
+/// (tasklist báo IMAGENAME dạng 'IDMan.exe', phân biệt hoa thường).
+String _exeNameOf(String name) {
+  final lower = name.toLowerCase();
+  return lower.endsWith('.exe') ? name : '$name.exe';
 }
 
 bool _processExistsByName(String name) {
   try {
-    final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $name', '/FO', 'CSV', '/NH']);
-    final out = res.stdout as String;
-    return out.contains('"$name"');
+    final exe = _exeNameOf(name);
+    final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $exe', '/FO', 'CSV', '/NH']);
+    final out = (res.stdout as String).toLowerCase();
+    return out.contains('"${exe.toLowerCase()}"');
   } catch (_) {
     return false;
   }
@@ -137,16 +136,44 @@ Future<void> _waitForProcessExitByName(String name) async {
 
 Future<void> _killProcessByName(String name) async {
   try {
-    final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $name', '/FO', 'CSV', '/NH']);
+    final exe = _exeNameOf(name).toLowerCase();
+    final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq ${_exeNameOf(name)}', '/FO', 'CSV', '/NH']);
     final out = res.stdout as String;
     for (final line in out.split('\n')) {
       final m = RegExp(r'"([^"]+)"\s*,\s*(\d+)').firstMatch(line);
-      if (m != null && m.group(1) == name) {
+      if (m != null && m.group(1)!.toLowerCase() == exe) {
         try {
           await Process.run('taskkill', ['/PID', m.group(2)!, '/F']);
         } catch (_) {}
       }
     }
+  } catch (_) {}
+}
+
+/// Chờ file xuất hiện (timeout), port WaitForFileAsync của WPF.
+Future<bool> _waitForFile(String path, {required Duration timeout, required Duration poll}) async {
+  var elapsed = Duration.zero;
+  while (elapsed < timeout) {
+    if (_fileExists(path)) return true;
+    await Future.delayed(poll);
+    elapsed += poll;
+  }
+  return _fileExists(path);
+}
+
+/// Mở URL bằng trình duyệt mặc định (như Process.Start(url) của WPF).
+Future<void> _openUrl(String url) async {
+  try {
+    await Process.start('rundll32', ['url.dll,FileProtocolHandler', url]);
+  } catch (_) {}
+}
+
+/// Mở exe detached (không chờ thoát), working directory = thư mục của exe
+/// (như StartProcessWithShell của WPF).
+Future<void> _startShell(String filePath) async {
+  try {
+    final dir = File(filePath).parent.path;
+    await Process.start(filePath, const [], workingDirectory: dir);
   } catch (_) {}
 }
 
@@ -195,22 +222,106 @@ Future<void> _addDefenderExclusion(String path, PostInstallContext ctx) async {
 }
 
 // ---------- IDM ----------
+// Port đầy đủ InstallIDMAsync của WPF (MainWindow.RestoredMethods.cs:480):
+// Step 1-2 (kill IDM + xoá IDMan.exe.bak) nằm ở prepareIdmInstall — được gọi
+// trước khi tải/cài; Step 3 (tải + chạy installer IDM) do luồng cài chung
+// đảm nhiệm; Step 4-7 nằm ở _idm chạy sau installer.
+
+const String _idmActivateUrl =
+    'https://github.com/ghostminhtoan/MMT/releases/download/activate/IDM_6.4x_rabbit.exe';
+
+String _idmExePath() =>
+    '${Platform.environment['ProgramFiles(x86)'] ?? r'C:\Program Files (x86)'}\\Internet Download Manager\\IDMan.exe';
+
+String _idmTempCheckPath() {
+  final temp = Platform.environment['TEMP'] ?? Directory.systemTemp.path;
+  return '$temp\\IDM_Setup_Temp\\IDM0.tmp';
+}
+
+/// Bước chuẩn bị trước khi tải/cài IDM (WPF Step 1-2): đóng IDM nếu đang chạy
+/// và xoá file sao lưu cũ IDMan.exe.bak.
+Future<void> prepareIdmInstall(PostInstallContext ctx) async {
+  final idmBakPath = '${_idmExePath()}.bak';
+  try {
+    ctx.setStatus('Đang đóng IDM (nếu đang chạy)...');
+    await _killProcessByName('idman');
+    await Future.delayed(const Duration(milliseconds: 500));
+
+    if (_fileExists(idmBakPath)) {
+      ctx.setStatus('Đang dọn dẹp tệp sao lưu cũ...');
+      await _deleteFile(idmBakPath);
+    }
+  } catch (e) {
+    ctx.setStatus('IDM: lỗi chuẩn bị cài đặt: $e');
+  }
+}
 
 Future<void> _idm(PostInstallContext ctx) async {
-  ctx.setStatus('IDM: chờ file IDM0.tmp biến mất...');
-  // Chờ IDM0.tmp biến mất (installer đã xong)
-  await _waitForFileGone('${ctx.tempFolder}\\IDM0.tmp');
-  // Chạy IDM_6.4x_rabbit.exe (công cụ kích hoạt)
-  final rabbitPath = '${ctx.tempFolder}\\IDM_6.4x_rabbit.exe';
-  if (_fileExists(rabbitPath)) {
-    ctx.setStatus('IDM: chạy IDM_6.4x_rabbit.exe...');
-    await _runProcess(rabbitPath, const []);
+  final idmExePath = _idmExePath();
+  final tempCheckPath = _idmTempCheckPath();
+  final activatePath = '${ctx.tempFolder}\\IDM_6.4x_rabbit.exe';
+  try {
+    // ===== Step 4: Tải và chạy công cụ kích hoạt (rabbit) =====
+    ctx.setStatus('Đang tải công cụ kích hoạt...');
+    await _downloadFile(_idmActivateUrl, activatePath);
+
+    // ===== Step 4.1: Chờ IDM0.tmp biến mất trước khi chạy crack =====
+    ctx.setStatus('Đang chờ IDM hoàn tất cài đặt (IDM0.tmp biến mất)...');
+    while (_fileExists(tempCheckPath)) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    await Future.delayed(const Duration(seconds: 1)); // đảm bảo ổn định
+
+    ctx.setStatus('Click IDM to activate, có thể bỏ qua update.');
+    if (_fileExists(activatePath)) {
+      await _runProcess(activatePath, const []);
+      await _deleteFile(activatePath);
+      ctx.setStatus('Đã xóa công cụ kích hoạt');
+    }
+
+    // ===== Step 5: Mở trang tích hợp IDM cho trình duyệt =====
+    ctx.setStatus('Đang mở trang tích hợp IDM cho trình duyệt...');
+    await _openUrl('https://microsoftedge.microsoft.com/addons/detail/idm-integration-module/llbjbkhnmlidjebalopleeepgdfgcpec');
+    await _openUrl('https://chromewebstore.google.com/detail/idm-integration-module/ngpampappnmepgilojfohadhhmbhlaek');
+    await Future.delayed(const Duration(seconds: 1));
+
+    // ===== Step 6: IDM0.tmp đã biến mất -> xoá file cài đặt =====
+    if (!_fileExists(tempCheckPath)) {
+      // WPF xoá idman625build3.exe; Flutter tải installer thành IDM.exe
+      // (đặt tên theo label) nên xoá cả hai tên.
+      await _deleteFile('${ctx.tempFolder}\\idman625build3.exe');
+      if (_fileExists('${ctx.tempFolder}\\IDM.exe')) {
+        await _deleteFile('${ctx.tempFolder}\\IDM.exe');
+        ctx.setStatus('Đã xóa file cài đặt IDM');
+      }
+    }
+
+    // ===== Step 7: Mở/đóng IDM 5 lần rồi mở thêm một lần nữa =====
+    for (var i = 0; i < 5; i++) {
+      if (_fileExists(idmExePath)) {
+        ctx.setStatus('Lần ${i + 1}/5: Đang mở IDM...');
+        await _startShell(idmExePath);
+      }
+      await Future.delayed(const Duration(milliseconds: 1500));
+      ctx.setStatus('Lần ${i + 1}/5: Đang đóng IDM...');
+      await _killProcessByName('idman');
+      if (i < 4) {
+        await Future.delayed(const Duration(milliseconds: 1500));
+      }
+    }
+
+    if (await _waitForFile(idmExePath,
+        timeout: const Duration(seconds: 10), poll: const Duration(milliseconds: 500))) {
+      ctx.setStatus('Đang mở IDM thêm một lần nữa...');
+      await _startShell(idmExePath);
+    } else {
+      ctx.setStatus(r'Không tìm thấy IDMan.exe ở %programfiles(x86)%\Internet Download Manager\IDMan.exe');
+    }
+
+    ctx.setStatus('Đã cài xong IDM!');
+  } catch (e) {
+    ctx.setStatus('Lỗi khi cài IDM: $e');
   }
-  // Kill tiến trình ngầm idman
-  await _killProcessByName('idman');
-  // Dọn file tạm
-  await _deleteFile('${ctx.tempFolder}\\idman625build3.exe');
-  await _deleteFile(rabbitPath);
 }
 
 // ---------- BID ----------
