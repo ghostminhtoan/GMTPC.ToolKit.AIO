@@ -116,6 +116,30 @@ class _MainWindowState extends State<MainWindow> {
   List<String> _drives = ['C:\\'];
   String _tempFolder = '';
 
+  /// Portable mode: thư mục `.portable.GMTPC.ToolKit.AIO` chứa toàn bộ dữ liệu
+  /// của app. Bật khi launcher single-file truyền biến GMTPC_PORTABLE_DIR,
+  /// hoặc khi exe nằm trong cây thư mục có tên `.portable.GMTPC.ToolKit.AIO`.
+  String? _portableDir;
+
+  String? _detectPortableDir() {
+    final envDir = Platform.environment['GMTPC_PORTABLE_DIR'];
+    if (envDir != null && envDir.isNotEmpty) return envDir;
+    try {
+      var dir = File(Platform.resolvedExecutable).parent;
+      for (var i = 0; i < 6; i++) {
+        final normalized = dir.path.replaceAll('\\', '/');
+        if (normalized.endsWith('/.portable.GMTPC.ToolKit.AIO') ||
+            normalized.endsWith('.portable.GMTPC.ToolKit.AIO')) {
+          return dir.path;
+        }
+        final parent = dir.parent;
+        if (parent.path == dir.path) break;
+        dir = parent;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   bool get _isSysInfoTab => _mainTabs[_selectedTab] == 'System Information';
   bool get _isWindowsTab => _mainTabs[_selectedTab] == 'Windows';
   bool get _hasChecked => _checked.values.any((v) => v);
@@ -161,6 +185,7 @@ class _MainWindowState extends State<MainWindow> {
     }
     if (found.isEmpty) found.add('C:\\');
     _drives = found;
+    _portableDir = _detectPortableDir();
     final temp = Platform.environment['TEMP'] ?? 'C:\\Temp';
     final letter = temp.length >= 2 ? temp[0] : 'C';
     _selectedDrive = found.contains('$letter:\\') ? '$letter:\\' : found.first;
@@ -169,7 +194,9 @@ class _MainWindowState extends State<MainWindow> {
 
   void _applyDrive(String root) {
     _selectedDrive = root;
-    _tempFolder = '${root}GMTPC';
+    // Portable mode: dữ liệu nằm trong .portable.GMTPC.ToolKit.AIO\GMTPC
+    // cạnh exe — không phụ thuộc ổ đĩa, copy folder đi là chạy tiếp được.
+    _tempFolder = _portableDir != null ? '$_portableDir\\GMTPC' : '${root}GMTPC';
     try {
       Directory(_tempFolder).createSync(recursive: true);
     } catch (_) {}

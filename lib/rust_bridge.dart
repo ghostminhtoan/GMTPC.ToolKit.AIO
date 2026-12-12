@@ -34,11 +34,22 @@ class ProcessBridge {
 
   bool get isRunning => _running;
 
+  /// Thư mục chứa exe Flutter (không phụ thuộc working directory) —
+  /// để app chạy standalone từ bất kỳ thư mục nào.
+  String get _exeDir {
+    try {
+      return File(Platform.resolvedExecutable).parent.path;
+    } catch (_) {
+      return Directory.current.path;
+    }
+  }
+
   /// Kiểm tra exe có tồn tại
   Future<bool> exists() async {
-    final exeDir = Directory.current.path;
+    final exeDir = _exeDir;
     final candidates = <String>[
       '$exeDir/gmtp_downloader.exe',
+      '${Directory.current.path}/gmtp_downloader.exe',
       'gmtp_downloader.exe',
     ];
     for (final path in candidates) {
@@ -53,14 +64,15 @@ class ProcessBridge {
     required String dest,
     required int segments,
   }) async* {
-    final exeDir = Directory.current.path;
-    final exePath = '$exeDir/gmtp_downloader.exe';
-    final f = File(exePath);
-    if (!await f.exists()) {
-      // Thử gốc ổ
-      final alt = 'gmtp_downloader.exe';
-      if (await File(alt).exists()) {
-        // dùng alt
+    final exeDir = _exeDir;
+    var exePath = '$exeDir/gmtp_downloader.exe';
+    if (!await File(exePath).exists()) {
+      // Fallback: thư mục hiện hành / PATH
+      final cwdPath = '${Directory.current.path}/gmtp_downloader.exe';
+      if (await File(cwdPath).exists()) {
+        exePath = cwdPath;
+      } else if (await File('gmtp_downloader.exe').exists()) {
+        exePath = 'gmtp_downloader.exe';
       } else {
         return;
       }
