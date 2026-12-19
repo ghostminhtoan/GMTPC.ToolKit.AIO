@@ -46,6 +46,24 @@ class _MainWindowState extends State<MainWindow> {
   static const Color borderGray = Color(0xFF2A364F);
   static const Color cyanInfo = Color(0xFF22D3EE);
 
+  bool get _isDark => _darkThemeWindows;
+  Color get _bg1 => _isDark ? bgDark : const Color(0xFFF4F7FB);
+  Color get _bg2 => _isDark ? bgDarkEnd : const Color(0xFFEEF2F9);
+  Color get _bg3 =>
+      _isDark ? const Color(0xFF0D1322) : const Color(0xFFEBF0FA);
+  Color get _sidebarBg => _isDark ? sidebarBg : Colors.white;
+  Color get _cardBg => _isDark ? cardBg : Colors.white;
+  Color get _cardSelectedBg =>
+      _isDark ? cardSelectedBg : const Color(0xFFF3F6FF);
+  Color get _surfaceBg => _isDark ? tabBg : Colors.white;
+  Color get _textPrimary => _isDark ? textLight : const Color(0xFF0F172A);
+  Color get _textMuted => _isDark ? tabInactive : const Color(0xFF475569);
+  Color get _border => _isDark ? borderGray : const Color(0xFFCBD5E1);
+  Color get _cmdBarBg => _isDark ? const Color(0xFF121929) : Colors.white;
+  Color get _cmdBtnBg =>
+      _isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+  Color get _cmdBtnFg => _isDark ? Colors.white : const Color(0xFF1E293B);
+
   // ===================== Kích thước thiết kế (scale = 1.0) =====================
   static const double _designWidth = 1140;
   static const double _headerH = 64;
@@ -98,7 +116,7 @@ class _MainWindowState extends State<MainWindow> {
   final Map<String, bool> _checked = {};
 
   double _scaleFactor = 1.0; // mặc định 100% để hiển thị toàn bộ checkbox
-  bool _darkThemeWindows = false;
+  bool _darkThemeWindows = true;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -1021,13 +1039,13 @@ class _MainWindowState extends State<MainWindow> {
         behavior: HitTestBehavior.opaque,
         onPointerSignal: _onPointerSignal,
         child: Scaffold(
-          backgroundColor: bgDark,
+          backgroundColor: _bg1,
           body: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [bgDark, bgDarkEnd, Color(0xFF0D1322)],
+                colors: [_bg1, _bg2, _bg3],
               ),
             ),
             child: Row(
@@ -1101,8 +1119,8 @@ class _MainWindowState extends State<MainWindow> {
     return Container(
       width: d(220),
       decoration: BoxDecoration(
-        color: sidebarBg,
-        border: Border(right: BorderSide(color: borderGray.withAlpha(140))),
+        color: _sidebarBg,
+        border: Border(right: BorderSide(color: _border.withAlpha(140))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1140,7 +1158,7 @@ class _MainWindowState extends State<MainWindow> {
                         'Tác giả: Ma Minh Toàn 1993',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: tabInactive,
+                          color: _textMuted,
                           fontSize: d(10.5),
                         ),
                       ),
@@ -1188,7 +1206,7 @@ class _MainWindowState extends State<MainWindow> {
                           Icon(
                             _tabIcon(i),
                             size: d(16),
-                            color: active ? Colors.white : tabInactive,
+                            color: active ? Colors.white : _textMuted,
                           ),
                           SizedBox(width: d(10)),
                           Expanded(
@@ -1196,7 +1214,7 @@ class _MainWindowState extends State<MainWindow> {
                               _mainTabs[i],
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: active ? Colors.white : textLight,
+                                color: active ? Colors.white : _textPrimary,
                                 fontSize: d(12),
                                 fontWeight:
                                     active ? FontWeight.w600 : FontWeight.normal,
@@ -1288,7 +1306,7 @@ class _MainWindowState extends State<MainWindow> {
                       child: Text(
                         'Dark Theme Windows',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: textLight, fontSize: d(11)),
+                        style: TextStyle(color: _textPrimary, fontSize: d(11)),
                       ),
                     ),
                   ],
@@ -1314,24 +1332,24 @@ class _MainWindowState extends State<MainWindow> {
             child: Container(
               height: d(34),
               decoration: BoxDecoration(
-                color: tabBg,
+                color: _surfaceBg,
                 borderRadius: BorderRadius.circular(d(8)),
-                border: Border.all(color: borderGray),
+                border: Border.all(color: _border),
               ),
               child: TextField(
                 controller: _searchController,
                 onChanged: (v) => setState(() => _searchQuery = v),
-                style: TextStyle(color: textLight, fontSize: d(12)),
+                style: TextStyle(color: _textPrimary, fontSize: d(12)),
                 decoration: InputDecoration(
                   hintText: 'Tìm kiếm ứng dụng...',
                   hintStyle: TextStyle(
-                    color: tabInactive.withAlpha(150),
+                    color: _textMuted.withAlpha(150),
                     fontSize: d(12),
                   ),
                   prefixIcon: Icon(
                     Icons.search,
                     size: d(16),
-                    color: tabInactive,
+                    color: _textMuted,
                   ),
                   border: InputBorder.none,
                   isDense: true,
@@ -1345,9 +1363,11 @@ class _MainWindowState extends State<MainWindow> {
           Container(
             padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(6)),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F2434),
+              color: _isDark ? const Color(0xFF0F2434) : const Color(0xFFECFEFF),
               borderRadius: BorderRadius.circular(d(8)),
-              border: Border.all(color: accentCyan.withAlpha(120)),
+              border: Border.all(
+                color: _isDark ? accentCyan.withAlpha(120) : const Color(0xFFA5F3FC),
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1355,13 +1375,13 @@ class _MainWindowState extends State<MainWindow> {
                 Icon(
                   Icons.verified_user_outlined,
                   size: d(16),
-                  color: accentCyan,
+                  color: _isDark ? accentCyan : const Color(0xFF0891B2),
                 ),
                 SizedBox(width: d(8)),
                 Text(
                   'Windows Defender: không cần tắt\n• Antivirus khác phải tắt',
                   style: TextStyle(
-                    color: accentCyan,
+                    color: _isDark ? accentCyan : const Color(0xFF0891B2),
                     fontSize: d(10.5),
                     height: 1.2,
                   ),
@@ -1374,16 +1394,16 @@ class _MainWindowState extends State<MainWindow> {
           Container(
             padding: EdgeInsets.symmetric(horizontal: d(8), vertical: d(4)),
             decoration: BoxDecoration(
-              color: tabBg,
+              color: _surfaceBg,
               borderRadius: BorderRadius.circular(d(8)),
-              border: Border.all(color: borderGray),
+              border: Border.all(color: _border),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'Scale DPI:',
-                  style: TextStyle(color: tabInactive, fontSize: d(11)),
+                  style: TextStyle(color: _textMuted, fontSize: d(11)),
                 ),
                 SizedBox(width: d(6)),
                 _smallBtn('-', onPressed: _zoomOut, width: d(26)),
@@ -1643,7 +1663,7 @@ class _MainWindowState extends State<MainWindow> {
                 colors: [accentCyan, accentPurple],
               )
             : null,
-        color: checked ? null : borderGray,
+        color: checked ? null : _border,
         borderRadius: BorderRadius.circular(d(12)),
         boxShadow: checked
             ? [
@@ -1659,7 +1679,7 @@ class _MainWindowState extends State<MainWindow> {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(10)),
         decoration: BoxDecoration(
-          color: checked ? cardSelectedBg : cardBg,
+          color: checked ? _cardSelectedBg : _cardBg,
           borderRadius: BorderRadius.circular(d(10.5)),
         ),
         child: Column(
@@ -1679,7 +1699,7 @@ class _MainWindowState extends State<MainWindow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: checked ? Colors.white : textLight,
+                        color: checked && _isDark ? Colors.white : _textPrimary,
                         fontSize: d(12.5),
                         fontWeight:
                             checked ? FontWeight.w600 : FontWeight.normal,
@@ -1709,9 +1729,15 @@ class _MainWindowState extends State<MainWindow> {
     return OutlinedButton(
       onPressed: () => _runSubAction(item, sa),
       style: OutlinedButton.styleFrom(
-        backgroundColor: const Color(0xFF2E2459),
-        foregroundColor: const Color(0xFFE2E8F0),
-        side: const BorderSide(color: Color(0xFF6D54B5)),
+        backgroundColor: _isDark
+            ? const Color(0xFF2E2459)
+            : const Color(0xFFEDE9FE),
+        foregroundColor: _isDark
+            ? const Color(0xFFE2E8F0)
+            : const Color(0xFF4C1D95),
+        side: BorderSide(
+          color: _isDark ? const Color(0xFF6D54B5) : const Color(0xFFC4B5FD),
+        ),
         minimumSize: const Size(0, 0),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: EdgeInsets.symmetric(horizontal: d(8), vertical: d(3)),
@@ -1734,9 +1760,13 @@ class _MainWindowState extends State<MainWindow> {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: checked ? const Color(0xFF06B6D4) : const Color(0xFF0F172A),
+        color: checked
+            ? (_isDark ? const Color(0xFF06B6D4) : const Color(0xFF2563EB))
+            : (_isDark ? const Color(0xFF0F172A) : Colors.white),
         border: Border.all(
-          color: checked ? const Color(0xFF22D3EE) : const Color(0xFF475569),
+          color: checked
+              ? (_isDark ? const Color(0xFF22D3EE) : const Color(0xFF2563EB))
+              : (_isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8)),
           width: d(1.2),
         ),
         borderRadius: BorderRadius.circular(d(5)),
@@ -1754,9 +1784,18 @@ class _MainWindowState extends State<MainWindow> {
       margin: EdgeInsets.fromLTRB(d(16), d(6), d(16), d(6)),
       padding: EdgeInsets.symmetric(horizontal: d(16), vertical: d(10)),
       decoration: BoxDecoration(
-        color: const Color(0xFF121929),
+        color: _cmdBarBg,
         borderRadius: BorderRadius.circular(d(14)),
-        border: Border.all(color: borderGray),
+        border: Border.all(color: _border),
+        boxShadow: _isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withAlpha(12),
+                  blurRadius: d(12),
+                  offset: Offset(0, d(4)),
+                ),
+              ],
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1767,12 +1806,13 @@ class _MainWindowState extends State<MainWindow> {
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _cmdBtn('Select All', _selectAll, bg: const Color(0xFF1E293B)),
-              _cmdBtn('Select None', _selectNone, bg: const Color(0xFF1E293B)),
+              _cmdBtn('Select All', _selectAll, bg: _cmdBtnBg, fg: _cmdBtnFg),
+              _cmdBtn('Select None', _selectNone, bg: _cmdBtnBg, fg: _cmdBtnFg),
               _cmdBtn(
                 'Select none for all tabs',
                 _selectNoneAllTabs,
-                bg: const Color(0xFF1E293B),
+                bg: _cmdBtnBg,
+                fg: _cmdBtnFg,
               ),
               _cmdBtn(
                 'Install',
@@ -1933,29 +1973,31 @@ class _MainWindowState extends State<MainWindow> {
   Widget _cmdBtn(
     String label,
     VoidCallback? onPressed, {
-    Color bg = const Color(0xFF1E293B),
+    Color? bg,
+    Color fg = Colors.white,
     IconData? icon,
     double? height,
     bool twoLine = false,
     bool enabled = true,
   }) {
+    final btnBg = bg ?? _cmdBtnBg;
     return SizedBox(
       height: height ?? d(32),
       child: ElevatedButton(
         onPressed: (enabled && onPressed != null) ? onPressed : null,
         style: ElevatedButton.styleFrom(
-          backgroundColor: bg,
-          foregroundColor: Colors.white,
+          backgroundColor: btnBg,
+          foregroundColor: fg,
           shadowColor: Colors.transparent,
           elevation: 0,
           minimumSize: const Size(0, 0),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(horizontal: d(12)),
-          disabledBackgroundColor: bg.withValues(alpha: 0.45),
-          disabledForegroundColor: textLight.withValues(alpha: 0.5),
+          disabledBackgroundColor: btnBg.withValues(alpha: 0.45),
+          disabledForegroundColor: fg.withValues(alpha: 0.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(d(8)),
-            side: BorderSide(color: borderGray.withAlpha(120)),
+            side: BorderSide(color: _border.withAlpha(140)),
           ),
         ),
         child: Row(

@@ -33,20 +33,6 @@ class AppCatalog {
       ],
     ),
     AppItem(
-      id: 'ChkInstallBID',
-      label: 'Bulk Image Downloader',
-      downloadUrl: 'https://bulkimagedownloader.com/files/bid_6_62_setup_x64.exe',
-      installArgs: '',
-      category: 'Popular',
-      subActions: [
-        SubAction(
-          id: 'BtnRunBIDActivation',
-          label: 'Run BID Activation',
-          type: SubActionType.runBidPatchAndOpenBid,
-        ),
-      ],
-    ),
-    AppItem(
       id: 'ChkInstallNeatDM',
       label: 'Neat Download Manager',
       downloadUrl: 'https://neatdownloadmanager.com/file/NeatDM_setup.exe',
