@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -205,6 +206,7 @@ class _MainWindowState extends State<MainWindow> {
     if (_sysInfoLoaded) return;
     _sysInfoLoaded = true;
     const script = r'''
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 $gpus = Get-CimInstance Win32_VideoController
 $gpuText = ($gpus | ForEach-Object -Begin { $i = 1 } -Process {
@@ -244,12 +246,11 @@ Write-Output "---MB---"
 Write-Output $mbText
 ''';
     try {
-      final res = await Process.run('powershell', [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        script,
-      ]);
+      final res = await Process.run(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-Command', script],
+        stdoutEncoding: utf8,
+      );
       if (!mounted) return;
       final out = res.stdout.toString();
       String extract(String start, String? end) {
@@ -361,6 +362,15 @@ Write-Output $mbText
   void _setScale(double v) {
     final snapped = (v.clamp(0.7, 2.0) * 20).round() / 20; // bước 5%
     if ((snapped - _scaleFactor).abs() < 0.001) return;
+    if (snapped > _scaleFactor && _visibleSize != null) {
+      final ratio = snapped / _scaleFactor;
+      final estH = (_measuredGridHeight(_currentTabItems()) +
+              (_isSysInfoTab ? 0.0 : d(_commandH) + d(_footerH)) +
+              d(_headerH) +
+              d(48)) *
+          ratio;
+      if (estH > _visibleSize!.height) return;
+    }
     setState(() => _scaleFactor = snapped);
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
   }
@@ -420,6 +430,7 @@ Write-Output $mbText
 
   /// Chiều cao lưới theo số đo thật của card (fallback theo hằng số thiết kế).
   double _measuredGridHeight(List<AppItem> items) {
+    if (_isSysInfoTab) return d(540);
     if (items.isEmpty) return d(56);
     final normalH = _heightOf(_normalCardKey) ?? d(_rowH);
     final subH = _heightOf(_subCardKey) ?? d(_rowH + _subRowH);
