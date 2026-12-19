@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -28,30 +28,35 @@ class MainWindow extends StatefulWidget {
 }
 
 class _MainWindowState extends State<MainWindow> {
-  // ===================== Màu sắc (theo WPF) =====================
-  static const Color bgDark = Color(0xFF0F0F0F);
-  static const Color panelDark = Color(0xFF1F1F1F);
-  static const Color tabBg = Color(0xFF262626);
-  static const Color tabBorder = Color(0xFF4A4A4A);
-  static const Color tabActive = Color(0xFFFFD60A);
-  static const Color tabInactive = Color(0xFFD8A860);
-  static const Color yellowFrame = Color(0xFFFFE600);
-  static const Color accentBlue = Color(0xFF005FB8);
-  static const Color textLight = Color(0xFFE6E6E6);
-  static const Color borderGray = Color(0xFF7A7A7A);
-  static const Color cyanInfo = Color(0xFF00C8C8);
+  // ===================== Màu sắc (Modern Dark Neon) =====================
+  static const Color bgDark = Color(0xFF0B101B);
+  static const Color bgDarkEnd = Color(0xFF101829);
+  static const Color sidebarBg = Color(0xFF0D1320);
+  static const Color panelDark = Color(0xFF131B2E);
+  static const Color cardBg = Color(0xFF131B2E);
+  static const Color cardSelectedBg = Color(0xFF162238);
+  static const Color tabBg = Color(0xFF161F30);
+  static const Color tabBorder = Color(0xFF25324B);
+  static const Color tabActive = Color(0xFF38BDF8);
+  static const Color tabInactive = Color(0xFF94A3B8);
+  static const Color accentBlue = Color(0xFF0EA5E9);
+  static const Color accentCyan = Color(0xFF22D3EE);
+  static const Color accentPurple = Color(0xFF8B5CF6);
+  static const Color textLight = Color(0xFFE2E8F0);
+  static const Color borderGray = Color(0xFF2A364F);
+  static const Color cyanInfo = Color(0xFF22D3EE);
 
   // ===================== Kích thước thiết kế (scale = 1.0) =====================
-  static const double _designWidth = 990;
-  static const double _headerH = 90;
+  static const double _designWidth = 1140;
+  static const double _headerH = 64;
   static const double _tabH = 38;
   static const double _subTabH = 30;
-  static const double _commandH = 110;
-  static const double _footerH = 138;
+  static const double _commandH = 118;
+  static const double _footerH = 82;
   static const double _chromeH = 40; // title bar + viền cửa sổ
-  static const double _rowH = 30;
-  static const double _subRowH = 32; // hàng có nút phụ trong card
-  static const int _cols = 4;
+  static const double _rowH = 44;
+  static const double _subRowH = 74; // hàng có nút phụ trong card
+  static const int _cols = 3;
 
   static const List<String> _mainTabs = [
     'System Information',
@@ -75,7 +80,16 @@ class _MainWindowState extends State<MainWindow> {
   ];
 
   static const List<int> _scalePercents = [
-    70, 80, 90, 100, 110, 120, 130, 150, 175, 200,
+    70,
+    80,
+    90,
+    100,
+    110,
+    120,
+    130,
+    150,
+    175,
+    200,
   ];
 
   // ===================== Trạng thái =====================
@@ -85,6 +99,8 @@ class _MainWindowState extends State<MainWindow> {
 
   double _scaleFactor = 1.0; // mặc định 100% để hiển thị toàn bộ checkbox
   bool _darkThemeWindows = false;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
 
   // Keys đo chiều cao thật của từng khối để resize cửa sổ vừa khít nội dung
   final GlobalKey _headerKey = GlobalKey();
@@ -196,7 +212,9 @@ class _MainWindowState extends State<MainWindow> {
     _selectedDrive = root;
     // Portable mode: dữ liệu nằm trong .portable.GMTPC.ToolKit.AIO\GMTPC
     // cạnh exe — không phụ thuộc ổ đĩa, copy folder đi là chạy tiếp được.
-    _tempFolder = _portableDir != null ? '$_portableDir\\GMTPC' : '${root}GMTPC';
+    _tempFolder = _portableDir != null
+        ? '$_portableDir\\GMTPC'
+        : '${root}GMTPC';
     try {
       Directory(_tempFolder).createSync(recursive: true);
     } catch (_) {}
@@ -256,10 +274,14 @@ class _MainWindowState extends State<MainWindow> {
   // ===================== Auto-fit cửa sổ =====================
 
   List<AppItem> _currentTabItems() {
-    if (_isWindowsTab) {
-      return AppCatalog.byCategory(_windowsSubTabs[_selectedWindowsSubTab]);
-    }
-    return AppCatalog.byCategory(_mainTabs[_selectedTab]);
+    final base = _isWindowsTab
+        ? AppCatalog.byCategory(_windowsSubTabs[_selectedWindowsSubTab])
+        : AppCatalog.byCategory(_mainTabs[_selectedTab]);
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return base;
+    return base
+        .where((it) => it.label.toLowerCase().contains(q))
+        .toList();
   }
 
   double? _heightOf(GlobalKey key) => key.currentContext?.size?.height;
@@ -299,15 +321,21 @@ class _MainWindowState extends State<MainWindow> {
       final items = _currentTabItems();
 
       final headerH = _heightOf(_headerKey) ?? d(_headerH);
-      final tabsBlockH = _heightOf(_tabsBlockKey) ??
+      final tabsBlockH =
+          _heightOf(_tabsBlockKey) ??
           d(_tabH + (_isWindowsTab ? _subTabH + 4 : 0));
-      final commandH = _isSysInfoTab ? 0.0 : (_heightOf(_commandKey) ?? d(_commandH));
-      final footerH = _isSysInfoTab ? 0.0 : (_heightOf(_footerKey) ?? d(_footerH));
+      final commandH = _isSysInfoTab
+          ? 0.0
+          : (_heightOf(_commandKey) ?? d(_commandH));
+      final footerH = _isSysInfoTab
+          ? 0.0
+          : (_heightOf(_footerKey) ?? d(_footerH));
       final gridH = _measuredGridHeight(items);
 
       // header + khoảng cách d(8) + padding panel d(8)*2 + tabs + gap d(6)
       // + lưới + command + footer
-      final neededContentH = headerH +
+      final neededContentH =
+          headerH +
           d(8) +
           d(16) +
           tabsBlockH +
@@ -320,8 +348,9 @@ class _MainWindowState extends State<MainWindow> {
       var chromeH = _chromeH;
       var chromeW = 16.0;
       try {
-        final winSize = await windowManager.getSize();
         final body = MediaQuery.of(context).size;
+        final winSize = await windowManager.getSize();
+        if (!mounted) return;
         if (winSize.height > 0) {
           chromeH = (winSize.height - body.height).clamp(24.0, 90.0);
         }
@@ -336,10 +365,8 @@ class _MainWindowState extends State<MainWindow> {
         tabsNaturalW + d(32),
       );
 
-      final targetW =
-          (neededContentW + chromeW).clamp(560.0, visible.width);
-      final targetH =
-          (neededContentH + chromeH).clamp(420.0, visible.height);
+      final targetW = (neededContentW + chromeW).clamp(560.0, visible.width);
+      final targetH = (neededContentH + chromeH).clamp(420.0, visible.height);
 
       await windowManager.setSize(Size(targetW, targetH));
 
@@ -411,7 +438,10 @@ class _MainWindowState extends State<MainWindow> {
 
   Future<void> _installSelected() async {
     if (!_rustLoaded) {
-      _showMsg('Rust download engine chưa sẵn sàng (thiếu gmtp_downloader.exe).', 'Lỗi');
+      _showMsg(
+        'Rust download engine chưa sẵn sàng (thiếu gmtp_downloader.exe).',
+        'Lỗi',
+      );
       return;
     }
     if (!_hasChecked) return;
@@ -458,11 +488,14 @@ class _MainWindowState extends State<MainWindow> {
       if (postInstallIds.contains(item.id)) {
         // Các app không có installer riêng (vd: Activate/Deactivate/Pause Windows, Foxit)
         // chỉ có logic post-install — chạy trực tiếp.
-        await runPostInstall(item.id, PostInstallContext(
-          tempFolder: _tempFolder,
-          desktopPath: _desktopPath,
-          setStatus: (m) => setState(() => _statusText = m),
-        ));
+        await runPostInstall(
+          item.id,
+          PostInstallContext(
+            tempFolder: _tempFolder,
+            desktopPath: _desktopPath,
+            setStatus: (m) => setState(() => _statusText = m),
+          ),
+        );
         return;
       }
       setState(() => _statusText = '${item.label}: không có link trực tiếp.');
@@ -475,11 +508,13 @@ class _MainWindowState extends State<MainWindow> {
 
     // IDM (WPF Step 1-2): đóng IDM đang chạy + xoá IDMan.exe.bak trước khi tải.
     if (item.id == 'ChkInstallIDM') {
-      await prepareIdmInstall(PostInstallContext(
-        tempFolder: _tempFolder,
-        desktopPath: _desktopPath,
-        setStatus: (m) => setState(() => _statusText = m),
-      ));
+      await prepareIdmInstall(
+        PostInstallContext(
+          tempFolder: _tempFolder,
+          desktopPath: _desktopPath,
+          setStatus: (m) => setState(() => _statusText = m),
+        ),
+      );
     }
 
     try {
@@ -512,11 +547,14 @@ class _MainWindowState extends State<MainWindow> {
       await _runInstaller(dest, item.installArgs ?? '');
 
       // Chạy logic "sau khi cài" (post-install) — installer đã chạy xong.
-      await runPostInstall(item.id, PostInstallContext(
-        tempFolder: _tempFolder,
-        desktopPath: _desktopPath,
-        setStatus: (m) => setState(() => _statusText = m),
-      ));
+      await runPostInstall(
+        item.id,
+        PostInstallContext(
+          tempFolder: _tempFolder,
+          desktopPath: _desktopPath,
+          setStatus: (m) => setState(() => _statusText = m),
+        ),
+      );
 
       if (mounted) {
         setState(() {
@@ -631,7 +669,9 @@ class _MainWindowState extends State<MainWindow> {
           final location = response.headers.value(HttpHeaders.locationHeader);
           if (location == null || location.isEmpty) break;
           final resolved = Uri.parse(location);
-          current = resolved.isAbsolute ? location : resolved.resolve(current).toString();
+          current = resolved.isAbsolute
+              ? location
+              : resolved.resolve(current).toString();
           continue;
         }
         if (status != 200) {
@@ -654,7 +694,13 @@ class _MainWindowState extends State<MainWindow> {
       // tasklist báo IMAGENAME dạng 'IDMan.exe'/'BID.exe' — chuẩn hoá '.exe'
       // + so khớp không phân biệt hoa thường (như GetProcessesByName của WPF).
       final exe = name.toLowerCase().endsWith('.exe') ? name : '$name.exe';
-      final res = Process.runSync('tasklist', ['/FI', 'IMAGENAME eq $exe', '/FO', 'CSV', '/NH']);
+      final res = Process.runSync('tasklist', [
+        '/FI',
+        'IMAGENAME eq $exe',
+        '/FO',
+        'CSV',
+        '/NH',
+      ]);
       final out = (res.stdout as String).toLowerCase();
       return out.contains('"${exe.toLowerCase()}"');
     } catch (_) {
@@ -688,11 +734,17 @@ class _MainWindowState extends State<MainWindow> {
     setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label}...');
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...');
+      setState(
+        () => _statusText =
+            '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...',
+      );
       final proc = await Process.start(dest, const []);
       final code = await proc.exitCode;
-      setState(() => _statusText =
-          code == 0 ? '${sa.fileName ?? sa.label} hoàn tất!' : 'Mã lỗi: $code');
+      setState(
+        () => _statusText = code == 0
+            ? '${sa.fileName ?? sa.label} hoàn tất!'
+            : 'Mã lỗi: $code',
+      );
       try {
         File(dest).delete();
       } catch (_) {}
@@ -706,11 +758,17 @@ class _MainWindowState extends State<MainWindow> {
     setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label}...');
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...');
+      setState(
+        () => _statusText =
+            '${sa.fileName ?? sa.label} đã tải xong. Đang chạy...',
+      );
       final proc = await Process.start(dest, [sa.args!]);
       final code = await proc.exitCode;
-      setState(() => _statusText =
-          code == 0 ? '${sa.fileName ?? sa.label} hoàn tất!' : 'Mã lỗi: $code');
+      setState(
+        () => _statusText = code == 0
+            ? '${sa.fileName ?? sa.label} hoàn tất!'
+            : 'Mã lỗi: $code',
+      );
       try {
         File(dest).delete();
       } catch (_) {}
@@ -721,10 +779,14 @@ class _MainWindowState extends State<MainWindow> {
 
   Future<void> _downloadToDesktop(SubAction sa) async {
     final dest = '$_desktopPath/${sa.fileName ?? sa.label}';
-    setState(() => _statusText = 'Đang tải ${sa.fileName ?? sa.label} về Desktop...');
+    setState(
+      () => _statusText = 'Đang tải ${sa.fileName ?? sa.label} về Desktop...',
+    );
     try {
       await _downloadFile(sa.url!, dest);
-      setState(() => _statusText = '${sa.fileName ?? sa.label} đã tải về Desktop!');
+      setState(
+        () => _statusText = '${sa.fileName ?? sa.label} đã tải về Desktop!',
+      );
     } catch (e) {
       setState(() => _statusText = 'Lỗi: $e');
     }
@@ -739,8 +801,7 @@ class _MainWindowState extends State<MainWindow> {
     setState(() => _statusText = 'Đang chạy file...');
     final proc = await Process.start(path, const []);
     final code = await proc.exitCode;
-    setState(() => _statusText =
-        code == 0 ? 'Hoàn tất' : 'Mã lỗi: $code');
+    setState(() => _statusText = code == 0 ? 'Hoàn tất' : 'Mã lỗi: $code');
   }
 
   Future<void> _runPowerShellRunAs(SubAction sa) async {
@@ -762,8 +823,9 @@ class _MainWindowState extends State<MainWindow> {
         command,
       ]);
       final code = await proc.exitCode;
-      setState(() => _statusText =
-          code == 0 ? 'Lệnh đã chạy xong!' : 'Mã lỗi: $code');
+      setState(
+        () => _statusText = code == 0 ? 'Lệnh đã chạy xong!' : 'Mã lỗi: $code',
+      );
     } catch (e) {
       setState(() => _statusText = 'Lỗi: $e');
     }
@@ -779,7 +841,10 @@ class _MainWindowState extends State<MainWindow> {
               controller: TextEditingController(text: value),
               readOnly: true,
               style: TextStyle(color: textLight, fontSize: d(11)),
-              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+              ),
             ),
           ),
           IconButton(
@@ -827,22 +892,25 @@ class _MainWindowState extends State<MainWindow> {
     setState(() => _statusText = 'Click vào nút Install rồi tắt');
     await Future.delayed(const Duration(seconds: 1));
     setState(() => _statusText = 'Đang tải BID patch...');
-    const patchUrl = 'https://github.com/ghostminhtoan/MMT/releases/download/activate/Bulk.image.downloader.patch.exe';
+    const patchUrl =
+        'https://github.com/ghostminhtoan/MMT/releases/download/activate/Bulk.image.downloader.patch.exe';
     final patchPath = '$_tempFolder/Bulk.image.downloader.patch.exe';
     try {
       await _downloadFile(patchUrl, patchPath);
       setState(() => _statusText = 'Đang chạy BID patch...');
       final proc = await Process.start(patchPath, const []);
       final code = await proc.exitCode;
-      setState(() => _statusText =
-          code == 0 ? 'Patch BID hoàn tất!' : 'Mã lỗi: $code');
+      setState(
+        () => _statusText = code == 0 ? 'Patch BID hoàn tất!' : 'Mã lỗi: $code',
+      );
       try {
         File(patchPath).delete();
       } catch (_) {}
       setState(() => _statusText = 'Đang chờ BID tắt...');
       await _waitForProcessExitByName('BID');
       await Future.delayed(const Duration(seconds: 1));
-      final bidExe = '${Platform.environment['ProgramFiles']}\\Bulk Image Downloader\\BID.exe';
+      final bidExe =
+          '${Platform.environment['ProgramFiles']}\\Bulk Image Downloader\\BID.exe';
       if (File(bidExe).existsSync()) {
         setState(() => _statusText = 'Đang mở BID...');
         try {
@@ -860,9 +928,12 @@ class _MainWindowState extends State<MainWindow> {
     setState(() => _statusText = 'Bật tắt quá trình Defender Control...');
     if (await _isAdmin()) {
       await _addDefenderExclusion(_tempFolder);
-      await _addDefenderExclusion('${Platform.environment['ProgramFiles(x86)']}\\DefenderControl');
+      await _addDefenderExclusion(
+        '${Platform.environment['ProgramFiles(x86)']}\\DefenderControl',
+      );
     }
-    const vbsUrl = 'https://raw.githubusercontent.com/ghostminhtoan/MMT/refs/heads/main/windefend%20off.vbs';
+    const vbsUrl =
+        'https://raw.githubusercontent.com/ghostminhtoan/MMT/refs/heads/main/windefend%20off.vbs';
     final vbsPath = '$_tempFolder/windefend off.vbs';
     try {
       await _downloadFile(vbsUrl, vbsPath);
@@ -877,8 +948,9 @@ class _MainWindowState extends State<MainWindow> {
     }
     final proceed = await _confirmDefenderControl();
     if (proceed ?? false) {
-      const exeUrl = 'https://raw.githubusercontent.com/ghostminhtoan/MMT/main/Defender%20Control.exe';
-    final exePath = '$_tempFolder/Defender Control.exe';
+      const exeUrl =
+          'https://raw.githubusercontent.com/ghostminhtoan/MMT/main/Defender%20Control.exe';
+      final exePath = '$_tempFolder/Defender Control.exe';
       try {
         await _downloadFile(exeUrl, exePath);
         setState(() => _statusText = 'Đang chạy Defender Control...');
@@ -899,8 +971,13 @@ class _MainWindowState extends State<MainWindow> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: panelDark,
-        title: const Text('Defender Control', style: TextStyle(color: textLight)),
-        content: const Text('Nếu đã tắt tamper protection thì bấm Yes để tải Defender Control vào'),
+        title: const Text(
+          'Defender Control',
+          style: TextStyle(color: textLight),
+        ),
+        content: const Text(
+          'Nếu đã tắt tamper protection thì bấm Yes để tải Defender Control vào',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -918,7 +995,11 @@ class _MainWindowState extends State<MainWindow> {
   Future<void> _addDefenderExclusion(String path) async {
     final full = 'Add-MpPreference -ExclusionPath "$path" -Force';
     try {
-      final proc = await Process.start('powershell.exe', ['-NoProfile', '-Command', full]);
+      final proc = await Process.start('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        full,
+      ]);
       await proc.exitCode;
     } catch (_) {}
   }
@@ -941,16 +1022,31 @@ class _MainWindowState extends State<MainWindow> {
         onPointerSignal: _onPointerSignal,
         child: Scaffold(
           backgroundColor: bgDark,
-          body: Column(
-            children: [
-              _buildHeader(),
-              SizedBox(height: d(8)),
-              Expanded(child: _buildTabsPanel()),
-              if (!_isSysInfoTab) ...[
-                _buildCommandBar(),
-                _buildFooter(),
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [bgDark, bgDarkEnd, Color(0xFF0D1322)],
+              ),
+            ),
+            child: Row(
+              children: [
+                _buildSidebar(),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _buildTopBar(),
+                      Expanded(child: _buildTabsPanel()),
+                      if (!_isSysInfoTab) ...[
+                        _buildCommandBar(),
+                        _buildFooter(),
+                      ],
+                    ],
+                  ),
+                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -962,118 +1058,372 @@ class _MainWindowState extends State<MainWindow> {
       key: key,
       margin: EdgeInsets.symmetric(horizontal: d(8)),
       decoration: BoxDecoration(
-        color: panelDark,
-        borderRadius: BorderRadius.circular(d(8)),
+        color: panelDark.withAlpha(180),
+        borderRadius: BorderRadius.circular(d(12)),
       ),
       child: child,
     );
   }
 
-  // ----- Header -----
-  Widget _buildHeader() {
-    return _panel(
-      key: _headerKey,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(10)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+  IconData _tabIcon(int index) {
+    switch (index) {
+      case 0:
+        return Icons.info_outline_rounded;
+      case 1:
+        return Icons.star_border_rounded;
+      case 2:
+        return Icons.description_outlined;
+      case 3:
+        return Icons.subtitles_outlined;
+      case 4:
+        return Icons.video_library_outlined;
+      case 5:
+        return Icons.settings_outlined;
+      case 6:
+        return Icons.storage_outlined;
+      case 7:
+        return Icons.sports_esports_outlined;
+      case 8:
+        return Icons.memory_outlined;
+      case 9:
+        return Icons.public_outlined;
+      case 10:
+        return Icons.desktop_windows_outlined;
+      case 11:
+        return Icons.window_outlined;
+      default:
+        return Icons.apps_rounded;
+    }
+  }
+
+  // ----- Left Sidebar -----
+  Widget _buildSidebar() {
+    return Container(
+      width: d(220),
+      decoration: BoxDecoration(
+        color: sidebarBg,
+        border: Border(right: BorderSide(color: borderGray.withAlpha(140))),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(d(16), d(16), d(16), d(12)),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'GMTPC Tools',
-                  style: TextStyle(
-                    color: Colors.yellow,
-                    fontSize: d(20),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(width: d(18)),
-                Padding(
-                  padding: EdgeInsets.only(top: d(6)),
+                ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    colors: [accentCyan, accentPurple],
+                  ).createShader(bounds),
                   child: Text(
-                    'Tác giả: Ma Minh Toàn 1993',
-                    style: TextStyle(color: const Color(0xFF7BC47F), fontSize: d(12)),
-                  ),
-                ),
-                SizedBox(width: d(14)),
-                Padding(
-                  padding: EdgeInsets.only(top: d(3)),
-                  child: _smallBtn(
-                    'Ủng hộ tác giả',
-                    bg: const Color(0xFF14632B),
-                    onPressed: () => _showMsg('Cảm ơn đã ủng hộ tác giả!', 'Ủng hộ'),
-                  ),
-                ),
-                const Spacer(),
-                SizedBox(
-                  width: d(250),
-                  child: Text(
-                    'Windows Defender: không cần tắt\nAntivirus khác phải tắt',
+                    'GMTPC Tools',
                     style: TextStyle(
-                      color: cyanInfo,
-                      fontSize: d(13),
-                      height: 1.25,
+                      color: Colors.white,
+                      fontSize: d(20),
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
                     ),
+                  ),
+                ),
+                SizedBox(height: d(4)),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.flutter_dash,
+                      size: d(13),
+                      color: accentCyan,
+                    ),
+                    SizedBox(width: d(5)),
+                    Expanded(
+                      child: Text(
+                        'Tác giả: Ma Minh Toàn 1993',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tabInactive,
+                          fontSize: d(10.5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: EdgeInsets.symmetric(horizontal: d(10), vertical: d(4)),
+              itemCount: _mainTabs.length,
+              itemBuilder: (context, i) {
+                final active = i == _selectedTab;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: d(3)),
+                  child: InkWell(
+                    onTap: () => _selectTab(i),
+                    borderRadius: BorderRadius.circular(d(8)),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: d(12),
+                        vertical: d(8.5),
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: active
+                            ? const LinearGradient(
+                                colors: [accentBlue, accentPurple],
+                              )
+                            : null,
+                        borderRadius: BorderRadius.circular(d(8)),
+                        boxShadow: active
+                            ? [
+                                BoxShadow(
+                                  color: accentBlue.withAlpha(70),
+                                  blurRadius: d(10),
+                                  offset: Offset(0, d(2)),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _tabIcon(i),
+                            size: d(16),
+                            color: active ? Colors.white : tabInactive,
+                          ),
+                          SizedBox(width: d(10)),
+                          Expanded(
+                            child: Text(
+                              _mainTabs[i],
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: active ? Colors.white : textLight,
+                                fontSize: d(12),
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(d(12), d(8), d(12), d(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: d(36),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF10B981), Color(0xFF059669)],
+                    ),
+                    borderRadius: BorderRadius.circular(d(8)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF10B981).withAlpha(60),
+                        blurRadius: d(8),
+                        offset: Offset(0, d(2)),
+                      ),
+                    ],
+                  ),
+                  child: ElevatedButton.icon(
+                    onPressed: () =>
+                        _showMsg('Cảm ơn đã ủng hộ tác giả!', 'Ủng hộ'),
+                    icon: Icon(Icons.favorite_border, size: d(15)),
+                    label: Text(
+                      'Ủng hộ tác giả',
+                      style: TextStyle(
+                        fontSize: d(12),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      shadowColor: Colors.transparent,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(d(8)),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: d(10)),
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => setState(
+                        () => _darkThemeWindows = !_darkThemeWindows,
+                      ),
+                      child: Container(
+                        width: d(36),
+                        height: d(20),
+                        padding: EdgeInsets.all(d(3)),
+                        alignment: _darkThemeWindows
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          color: _darkThemeWindows
+                              ? accentBlue
+                              : const Color(0xFF2A364F),
+                          borderRadius: BorderRadius.circular(d(10)),
+                        ),
+                        child: Container(
+                          width: d(14),
+                          height: d(14),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: d(8)),
+                    Expanded(
+                      child: Text(
+                        'Dark Theme Windows',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: textLight, fontSize: d(11)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----- Top Bar -----
+  Widget _buildTopBar() {
+    return Container(
+      key: _headerKey,
+      padding: EdgeInsets.fromLTRB(d(16), d(12), d(16), d(8)),
+      child: Row(
+        children: [
+          // Search box
+          Expanded(
+            flex: 3,
+            child: Container(
+              height: d(34),
+              decoration: BoxDecoration(
+                color: tabBg,
+                borderRadius: BorderRadius.circular(d(8)),
+                border: Border.all(color: borderGray),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _searchQuery = v),
+                style: TextStyle(color: textLight, fontSize: d(12)),
+                decoration: InputDecoration(
+                  hintText: 'Tìm kiếm ứng dụng...',
+                  hintStyle: TextStyle(
+                    color: tabInactive.withAlpha(150),
+                    fontSize: d(12),
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search,
+                    size: d(16),
+                    color: tabInactive,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: d(8)),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: d(12)),
+          // Defender info badge
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(6)),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F2434),
+              borderRadius: BorderRadius.circular(d(8)),
+              border: Border.all(color: accentCyan.withAlpha(120)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: d(16),
+                  color: accentCyan,
+                ),
+                SizedBox(width: d(8)),
+                Text(
+                  'Windows Defender: không cần tắt\n• Antivirus khác phải tắt',
+                  style: TextStyle(
+                    color: accentCyan,
+                    fontSize: d(10.5),
+                    height: 1.2,
                   ),
                 ),
               ],
             ),
-            SizedBox(height: d(6)),
-            Row(
+          ),
+          SizedBox(width: d(12)),
+          // Scale DPI control
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: d(8), vertical: d(4)),
+            decoration: BoxDecoration(
+              color: tabBg,
+              borderRadius: BorderRadius.circular(d(8)),
+              border: Border.all(color: borderGray),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(width: d(190)),
-                Text('Scale DPI:', style: TextStyle(color: textLight, fontSize: d(11))),
+                Text(
+                  'Scale DPI:',
+                  style: TextStyle(color: tabInactive, fontSize: d(11)),
+                ),
                 SizedBox(width: d(6)),
                 _smallBtn('-', onPressed: _zoomOut, width: d(26)),
                 SizedBox(width: d(4)),
                 _scaleDropdown(),
                 SizedBox(width: d(4)),
                 _smallBtn('+', onPressed: _zoomIn, width: d(26)),
-                SizedBox(width: d(22)),
-                // Toggle tự vẽ (kích thước scale tuyến tính, không bị chiều cao
-                // tối thiểu mặc định của Switch phá vỡ phép đo auto-fit)
-                GestureDetector(
-                  onTap: () =>
-                      setState(() => _darkThemeWindows = !_darkThemeWindows),
-                  child: Container(
-                    width: d(36),
-                    height: d(20),
-                    padding: EdgeInsets.all(d(3)),
-                    alignment: _darkThemeWindows
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    decoration: BoxDecoration(
-                      color: _darkThemeWindows
-                          ? accentBlue
-                          : const Color(0xFF3A3A3A),
-                      borderRadius: BorderRadius.circular(d(10)),
-                    ),
-                    child: Container(
-                      width: d(14),
-                      height: d(14),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ),
-               Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Dark Theme Windows',
-                        style: TextStyle(color: textLight, fontSize: d(11))),
-                    Text('Build: $_buildText',
-                        style: TextStyle(color: textLight, fontSize: d(11))),
-                  ],
-                ),
               ],
             ),
-          ],
-        ),
+          ),
+          SizedBox(width: d(10)),
+          // Refresh Color button
+          Container(
+            height: d(34),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [accentPurple, Color(0xFF6366F1)],
+              ),
+              borderRadius: BorderRadius.circular(d(8)),
+            ),
+            child: ElevatedButton.icon(
+              onPressed: () => setState(() {}),
+              icon: Icon(Icons.palette_outlined, size: d(15)),
+              label: Text(
+                'Refresh Color',
+                style: TextStyle(fontSize: d(11.5), fontWeight: FontWeight.w600),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                shadowColor: Colors.transparent,
+                elevation: 0,
+                padding: EdgeInsets.symmetric(horizontal: d(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(d(8)),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1135,34 +1485,27 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  // ----- Tabs + lưới -----
+  // ----- Lưới + Windows Sub-tabs -----
   Widget _buildTabsPanel() {
-    return _panel(
-      child: Padding(
-        padding: EdgeInsets.all(d(8)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: d(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_isWindowsTab)
             Container(
               key: _tabsBlockKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildTabRow(_mainTabs, _selectedTab, _selectTab,
-                      rowKey: _tabsRowKey),
-                  if (_isWindowsTab) ...[
-                    SizedBox(height: d(4)),
-                    _buildTabRow(_windowsSubTabs, _selectedWindowsSubTab,
-                        _selectWindowsSubTab),
-                  ],
-                ],
+              margin: EdgeInsets.only(bottom: d(8)),
+              child: _buildTabRow(
+                _windowsSubTabs,
+                _selectedWindowsSubTab,
+                _selectWindowsSubTab,
               ),
-            ),
-            SizedBox(height: d(6)),
-            Expanded(child: _buildGridFrame()),
-          ],
-        ),
+            )
+          else
+            SizedBox(key: _tabsBlockKey, height: 0),
+          Expanded(child: _buildGridFrame()),
+        ],
       ),
     );
   }
@@ -1199,7 +1542,10 @@ class _MainWindowState extends State<MainWindow> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: tabBg,
-          border: Border.all(color: active ? tabActive : tabBorder, width: active ? d(1.4) : d(1)),
+          border: Border.all(
+            color: active ? tabActive : tabBorder,
+            width: active ? d(1.4) : d(1),
+          ),
           borderRadius: BorderRadius.only(
             topLeft: Radius.circular(d(5)),
             topRight: Radius.circular(d(5)),
@@ -1219,13 +1565,7 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   Widget _buildGridFrame() {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: yellowFrame, width: d(1.5)),
-        borderRadius: BorderRadius.circular(d(6)),
-      ),
-      child: _isSysInfoTab ? _buildSysInfo() : _buildGrid(),
-    );
+    return _isSysInfoTab ? _buildSysInfo() : _buildGrid();
   }
 
   Widget _buildSysInfo() {
@@ -1264,7 +1604,8 @@ class _MainWindowState extends State<MainWindow> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final spacing = d(8);
-        final cellW = (constraints.maxWidth - spacing * (_cols - 1) - d(16)) / _cols;
+        final cellW =
+            (constraints.maxWidth - spacing * (_cols - 1) - d(16)) / _cols;
         return SingleChildScrollView(
           padding: EdgeInsets.all(d(8)),
           child: Wrap(
@@ -1279,8 +1620,8 @@ class _MainWindowState extends State<MainWindow> {
                     cardKey: item.id == firstSubId
                         ? _subCardKey
                         : item.id == firstNormalId
-                            ? _normalCardKey
-                            : null,
+                        ? _normalCardKey
+                        : null,
                   ),
                 ),
             ],
@@ -1294,44 +1635,72 @@ class _MainWindowState extends State<MainWindow> {
     final checked = _checked[item.id] ?? false;
     return Container(
       key: cardKey,
-      padding: EdgeInsets.symmetric(horizontal: d(6), vertical: d(5)),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        border: Border.all(color: borderGray),
-        borderRadius: BorderRadius.circular(d(5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            onTap: () => _toggle(item.id, !checked),
-            child: Row(
-              children: [
-                _customCheckbox(checked),
-                SizedBox(width: d(6)),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textLight, fontSize: d(11)),
-                  ),
+        gradient: checked
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [accentCyan, accentPurple],
+              )
+            : null,
+        color: checked ? null : borderGray,
+        borderRadius: BorderRadius.circular(d(12)),
+        boxShadow: checked
+            ? [
+                BoxShadow(
+                  color: accentCyan.withAlpha(45),
+                  blurRadius: d(12),
+                  offset: Offset(0, d(2)),
                 ),
-              ],
+              ]
+            : null,
+      ),
+      padding: EdgeInsets.all(checked ? d(1.5) : d(1)),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(10)),
+        decoration: BoxDecoration(
+          color: checked ? cardSelectedBg : cardBg,
+          borderRadius: BorderRadius.circular(d(10.5)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: () => _toggle(item.id, !checked),
+              borderRadius: BorderRadius.circular(d(6)),
+              child: Row(
+                children: [
+                  _customCheckbox(checked),
+                  SizedBox(width: d(10)),
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: checked ? Colors.white : textLight,
+                        fontSize: d(12.5),
+                        fontWeight:
+                            checked ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (item.subActions.isNotEmpty) ...[
-            SizedBox(height: d(6)),
-            Wrap(
-              spacing: d(4),
-              runSpacing: d(4),
-              children: [
-                for (final sa in item.subActions) _subActionButton(item, sa),
-              ],
-            ),
+            if (item.subActions.isNotEmpty) ...[
+              SizedBox(height: d(8)),
+              Wrap(
+                spacing: d(6),
+                runSpacing: d(4),
+                children: [
+                  for (final sa in item.subActions) _subActionButton(item, sa),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1340,33 +1709,37 @@ class _MainWindowState extends State<MainWindow> {
     return OutlinedButton(
       onPressed: () => _runSubAction(item, sa),
       style: OutlinedButton.styleFrom(
-        foregroundColor: textLight,
-        side: const BorderSide(color: borderGray),
+        backgroundColor: const Color(0xFF2E2459),
+        foregroundColor: const Color(0xFFE2E8F0),
+        side: const BorderSide(color: Color(0xFF6D54B5)),
         minimumSize: const Size(0, 0),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: EdgeInsets.symmetric(horizontal: d(6), vertical: d(1)),
+        padding: EdgeInsets.symmetric(horizontal: d(8), vertical: d(3)),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(d(4)),
+          borderRadius: BorderRadius.circular(d(6)),
         ),
       ),
       child: Text(
         sa.label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: d(10)),
+        style: TextStyle(fontSize: d(10.5)),
       ),
     );
   }
 
   Widget _customCheckbox(bool checked) {
-    final size = d(17);
+    final size = d(18);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: checked ? accentBlue : const Color(0xFF141414),
-        border: Border.all(color: checked ? accentBlue : textLight),
-        borderRadius: BorderRadius.circular(d(3)),
+        color: checked ? const Color(0xFF06B6D4) : const Color(0xFF0F172A),
+        border: Border.all(
+          color: checked ? const Color(0xFF22D3EE) : const Color(0xFF475569),
+          width: d(1.2),
+        ),
+        borderRadius: BorderRadius.circular(d(5)),
       ),
       child: checked
           ? Icon(Icons.check, size: d(13), color: Colors.white)
@@ -1376,91 +1749,98 @@ class _MainWindowState extends State<MainWindow> {
 
   // ----- Command bar -----
   Widget _buildCommandBar() {
-    return Padding(
+    return Container(
       key: _commandKey,
-      padding: EdgeInsets.only(top: d(8), bottom: d(2)),
+      margin: EdgeInsets.fromLTRB(d(16), d(6), d(16), d(6)),
+      padding: EdgeInsets.symmetric(horizontal: d(16), vertical: d(10)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF121929),
+        borderRadius: BorderRadius.circular(d(14)),
+        border: Border.all(color: borderGray),
+      ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            spacing: d(8),
+            runSpacing: d(6),
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _cmdBtn('Select All', _selectAll, bg: const Color(0xFF2B2B2B)),
-              SizedBox(width: d(6)),
-              _cmdBtn('Select None', _selectNone, bg: const Color(0xFF2B2B2B)),
-              SizedBox(width: d(6)),
+              _cmdBtn('Select All', _selectAll, bg: const Color(0xFF1E293B)),
+              _cmdBtn('Select None', _selectNone, bg: const Color(0xFF1E293B)),
               _cmdBtn(
-                'Select none\nfor all tabs',
+                'Select none for all tabs',
                 _selectNoneAllTabs,
-                bg: const Color(0xFF007A87),
-                height: d(38),
-                twoLine: true,
+                bg: const Color(0xFF1E293B),
               ),
-              SizedBox(width: d(6)),
               _cmdBtn(
                 'Install',
                 _isDownloading ? null : _installSelected,
-                bg: const Color(0xFF0000B4),
+                bg: const Color(0xFF0EA5E9),
+                icon: Icons.download_rounded,
                 enabled: _hasChecked && !_isDownloading,
               ),
-              SizedBox(width: d(6)),
               _cmdBtn(
                 'Pause',
                 _isDownloading && !_paused
                     ? () => setState(() => _paused = true)
                     : null,
-                bg: const Color(0xFFD97700),
+                bg: const Color(0xFFD97706),
+                icon: Icons.pause_rounded,
                 enabled: _isDownloading && !_paused,
               ),
-              SizedBox(width: d(6)),
               _cmdBtn(
                 'Stop',
                 _isDownloading
                     ? () => setState(() {
-                          _isDownloading = false;
-                          _paused = false;
-                        })
+                        _isDownloading = false;
+                        _paused = false;
+                      })
                     : null,
-                bg: const Color(0xFFB40000),
+                bg: const Color(0xFFDC2626),
+                icon: Icons.stop_rounded,
                 enabled: _isDownloading,
               ),
             ],
           ),
-          SizedBox(height: d(8)),
+          SizedBox(height: d(10)),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               _tempFolderBox(),
-              SizedBox(width: d(8)),
-              Padding(
-                padding: EdgeInsets.only(top: d(14)),
-                child: _cmdBtn(
-                  'Refresh Color',
-                  () => setState(() {}),
-                  bg: const Color(0xFF7B1FA2),
-                ),
-              ),
-              SizedBox(width: d(8)),
+              SizedBox(width: d(12)),
               SizedBox(
-                width: d(360),
-                height: d(54),
-                child: ElevatedButton(
-                  onPressed: _openSelectedPage,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF007A1F),
-                    foregroundColor: Colors.white,
-                    shadowColor: Colors.transparent,
-                    elevation: 0,
-                    minimumSize: const Size(0, 0),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(d(5)),
+                width: d(380),
+                height: d(42),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF10B981), Color(0xFF059669)],
                     ),
+                    borderRadius: BorderRadius.circular(d(8)),
                   ),
-                  child: Text(
-                    'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: d(11.5)),
+                  child: ElevatedButton.icon(
+                    onPressed: _openSelectedPage,
+                    icon: Icon(Icons.open_in_new_rounded, size: d(16)),
+                    label: Text(
+                      'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: d(11), height: 1.2),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      shadowColor: Colors.transparent,
+                      elevation: 0,
+                      minimumSize: const Size(0, 0),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.symmetric(horizontal: d(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(d(8)),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1501,7 +1881,10 @@ class _MainWindowState extends State<MainWindow> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Temp folder', style: TextStyle(color: textLight, fontSize: d(10))),
+          Text(
+            'Temp folder',
+            style: TextStyle(color: textLight, fontSize: d(10)),
+          ),
           SizedBox(height: d(4)),
           Row(
             children: [
@@ -1550,34 +1933,53 @@ class _MainWindowState extends State<MainWindow> {
   Widget _cmdBtn(
     String label,
     VoidCallback? onPressed, {
-    Color bg = const Color(0xFF2B2B2B),
+    Color bg = const Color(0xFF1E293B),
+    IconData? icon,
     double? height,
     bool twoLine = false,
     bool enabled = true,
   }) {
     return SizedBox(
-      height: height ?? d(28),
+      height: height ?? d(32),
       child: ElevatedButton(
         onPressed: (enabled && onPressed != null) ? onPressed : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: bg,
-          foregroundColor: textLight,
+          foregroundColor: Colors.white,
           shadowColor: Colors.transparent,
           elevation: 0,
           minimumSize: const Size(0, 0),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.symmetric(horizontal: d(12)),
-          disabledBackgroundColor: bg.withOpacity(0.45),
-          disabledForegroundColor: textLight.withOpacity(0.5),
+          disabledBackgroundColor: bg.withValues(alpha: 0.45),
+          disabledForegroundColor: textLight.withValues(alpha: 0.5),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(d(5)),
+            borderRadius: BorderRadius.circular(d(8)),
+            side: BorderSide(color: borderGray.withAlpha(120)),
           ),
         ),
-        child: twoLine
-            ? Text(label,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: d(10.5), height: 1.15))
-            : Text(label, style: TextStyle(fontSize: d(11.5))),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: d(14)),
+              SizedBox(width: d(5)),
+            ],
+            twoLine
+                ? Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: d(10.5), height: 1.15),
+                  )
+                : Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: d(11.5),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+          ],
+        ),
       ),
     );
   }
@@ -1634,13 +2036,20 @@ class _MainWindowState extends State<MainWindow> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('Build: $_buildText',
-                    style: TextStyle(color: textLight, fontSize: d(12))),
+                Text(
+                  'Build: $_buildText',
+                  style: TextStyle(color: textLight, fontSize: d(12)),
+                ),
                 SizedBox(width: d(10)),
-                Text('|', style: TextStyle(color: borderGray, fontSize: d(12))),
+                Text(
+                  '|',
+                  style: TextStyle(color: borderGray, fontSize: d(12)),
+                ),
                 SizedBox(width: d(10)),
-                Text('Segments:',
-                    style: TextStyle(color: textLight, fontSize: d(11.5))),
+                Text(
+                  'Segments:',
+                  style: TextStyle(color: textLight, fontSize: d(11.5)),
+                ),
                 SizedBox(width: d(6)),
                 _segmentsDropdown(),
               ],
@@ -1668,9 +2077,13 @@ class _MainWindowState extends State<MainWindow> {
         underline: const SizedBox.shrink(),
         dropdownColor: panelDark,
         style: TextStyle(color: textLight, fontSize: d(11.5)),
-        items: [1, 2, 4, 8, 16]
-            .map((s) => DropdownMenuItem(value: s, child: Text('$s')))
-            .toList(),
+        items: [
+          1,
+          2,
+          4,
+          8,
+          16,
+        ].map((s) => DropdownMenuItem(value: s, child: Text('$s'))).toList(),
         onChanged: (v) => setState(() => _segmentCount = v ?? 16),
       ),
     );
