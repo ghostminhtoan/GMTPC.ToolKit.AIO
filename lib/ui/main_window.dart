@@ -661,6 +661,10 @@ Write-Output $mbText
     for (final item in items) {
       if (!_isDownloading) break;
       await _installItem(item);
+      if (!_isDownloading || _paused) break;
+      if (mounted) {
+        setState(() => _checked[item.id] = false);
+      }
     }
 
     if (mounted) {
