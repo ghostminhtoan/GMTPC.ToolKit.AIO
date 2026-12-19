@@ -1323,12 +1323,17 @@ class _MainWindowState extends State<MainWindow> {
   Widget _buildTopBar() {
     return Container(
       key: _headerKey,
+      width: double.infinity,
       padding: EdgeInsets.fromLTRB(d(16), d(12), d(16), d(8)),
-      child: Row(
+      child: Wrap(
+        spacing: d(12),
+        runSpacing: d(8),
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           // Search box
-          Expanded(
-            flex: 3,
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: d(180), maxWidth: d(260)),
             child: Container(
               height: d(34),
               decoration: BoxDecoration(
@@ -1358,7 +1363,6 @@ class _MainWindowState extends State<MainWindow> {
               ),
             ),
           ),
-          SizedBox(width: d(12)),
           // Defender info badge
           Container(
             padding: EdgeInsets.symmetric(horizontal: d(12), vertical: d(6)),
@@ -1845,40 +1849,43 @@ class _MainWindowState extends State<MainWindow> {
             ],
           ),
           SizedBox(height: d(10)),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Wrap(
+            spacing: d(12),
+            runSpacing: d(8),
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               _tempFolderBox(),
-              SizedBox(width: d(12)),
-              SizedBox(
-                width: d(380),
-                height: d(42),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF10B981), Color(0xFF059669)],
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: d(380)),
+                child: SizedBox(
+                  height: d(42),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF10B981), Color(0xFF059669)],
+                      ),
+                      borderRadius: BorderRadius.circular(d(8)),
                     ),
-                    borderRadius: BorderRadius.circular(d(8)),
-                  ),
-                  child: ElevatedButton.icon(
-                    onPressed: _openSelectedPage,
-                    icon: Icon(Icons.open_in_new_rounded, size: d(16)),
-                    label: Text(
-                      'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: d(11), height: 1.2),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      shadowColor: Colors.transparent,
-                      elevation: 0,
-                      minimumSize: const Size(0, 0),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.symmetric(horizontal: d(12)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(d(8)),
+                    child: ElevatedButton.icon(
+                      onPressed: _openSelectedPage,
+                      icon: Icon(Icons.open_in_new_rounded, size: d(16)),
+                      label: Text(
+                        'Mạng chậm thì chọn nút rồi click\nvào đây để đến trang download gốc',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: d(11), height: 1.2),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        shadowColor: Colors.transparent,
+                        elevation: 0,
+                        minimumSize: const Size(0, 0),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: EdgeInsets.symmetric(horizontal: d(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(d(8)),
+                        ),
                       ),
                     ),
                   ),
@@ -2037,69 +2044,81 @@ class _MainWindowState extends State<MainWindow> {
             if (_speedText.isNotEmpty) _speedText,
             if (_progressText.isNotEmpty) _progressText,
           ].join('  •  ')
-        : guidance;
+        : '';
 
-    return _panel(
+    return Container(
       key: _footerKey,
-      child: Padding(
-        padding: EdgeInsets.all(d(10)),
-        child: Column(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(d(4)),
-              child: LinearProgressIndicator(
-                value: _progress <= 0 ? 0 : _progress,
-                minHeight: d(16),
-                backgroundColor: const Color(0xFF3E3E3E),
-                valueColor: const AlwaysStoppedAnimation<Color>(accentBlue),
-              ),
+      padding: EdgeInsets.fromLTRB(d(16), d(4), d(16), d(10)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(d(4)),
+            child: LinearProgressIndicator(
+              value: _progress <= 0 ? 0 : _progress,
+              minHeight: d(6),
+              backgroundColor:
+                  _isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+              valueColor: const AlwaysStoppedAnimation<Color>(accentCyan),
             ),
-            SizedBox(height: d(10)),
-            Text(
-              line1,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: cyanInfo,
-                fontWeight: FontWeight.bold,
-                fontSize: d(13),
-              ),
+          ),
+          SizedBox(height: d(8)),
+          Text(
+            line1,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _isDark
+                  ? const Color(0xFF34D399)
+                  : const Color(0xFF059669),
+              fontWeight: FontWeight.w600,
+              fontSize: d(12),
             ),
+          ),
+          if (line2.isNotEmpty) ...[
             SizedBox(height: d(2)),
             Text(
               line2,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: cyanInfo,
+                color: _isDark ? accentCyan : const Color(0xFF0891B2),
                 fontStyle: FontStyle.italic,
-                fontSize: d(11.5),
+                fontSize: d(11),
               ),
             ),
-            SizedBox(height: d(8)),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Build: $_buildText',
-                  style: TextStyle(color: textLight, fontSize: d(12)),
-                ),
-                SizedBox(width: d(10)),
-                Text(
-                  '|',
-                  style: TextStyle(color: borderGray, fontSize: d(12)),
-                ),
-                SizedBox(width: d(10)),
-                Text(
-                  'Segments:',
-                  style: TextStyle(color: textLight, fontSize: d(11.5)),
-                ),
-                SizedBox(width: d(6)),
-                _segmentsDropdown(),
-              ],
-            ),
+          ],
+          SizedBox(height: d(6)),
+          Wrap(
+            spacing: d(10),
+            runSpacing: d(4),
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Build: $_buildText',
+                style: TextStyle(color: _textMuted, fontSize: d(11.5)),
+              ),
+              Text(
+                '|',
+                style: TextStyle(color: _border, fontSize: d(11.5)),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Segments:',
+                    style: TextStyle(color: _textMuted, fontSize: d(11.5)),
+                  ),
+                  SizedBox(width: d(6)),
+                  _segmentsDropdown(),
+                ],
+              ),
+            ],
+          ),
+          if (_isDownloading) ...[
             SizedBox(height: d(6)),
             _segmentBar(),
           ],
-        ),
+        ],
       ),
     );
   }
