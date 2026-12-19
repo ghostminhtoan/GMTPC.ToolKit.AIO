@@ -75,6 +75,7 @@ class _MainWindowState extends State<MainWindow> {
   static const double _chromeH = 40; // title bar + viền cửa sổ
   static const double _rowH = 44;
   static const double _subRowH = 74; // hàng có nút phụ trong card
+  static const double _sidebarBaseH = 616; // chiều cao tối thiểu để hiện full 12 tab menu + header + footer sidebar
   static const int _cols = 3;
 
   static const List<String> _mainTabs = [
@@ -478,15 +479,17 @@ Write-Output $mbText
 
       // header + khoảng cách d(8) + padding panel d(8)*2 + tabs + gap d(6)
       // + lưới + command + footer
-      final neededContentH =
-          headerH +
-          d(8) +
-          d(16) +
-          tabsBlockH +
-          d(6) +
-          gridH +
-          commandH +
-          footerH;
+      final neededContentH = math.max(
+        headerH +
+            d(8) +
+            d(16) +
+            tabsBlockH +
+            d(6) +
+            gridH +
+            commandH +
+            footerH,
+        d(_sidebarBaseH + 32),
+      );
 
       // Phần khung cửa sổ (title bar + viền): đo từ kích thước cửa sổ thật
       var chromeH = _chromeH;
@@ -560,7 +563,10 @@ Write-Output $mbText
     final footH1 = _isSysInfoTab
         ? 0.0
         : ((_heightOf(_footerKey) ?? d(_footerH)) / curScale);
-    final baseH = headerH1 + 8 + 16 + tabsH1 + 6 + gridH1 + cmdH1 + footH1;
+    final baseH = math.max(
+      headerH1 + 8 + 16 + tabsH1 + 6 + gridH1 + cmdH1 + footH1,
+      _sidebarBaseH + 32,
+    );
 
     const chromeH = 40.0;
     const chromeW = 16.0;
