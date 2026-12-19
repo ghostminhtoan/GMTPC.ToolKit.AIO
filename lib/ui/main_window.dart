@@ -1433,8 +1433,14 @@ Write-Output $mbText
                     ],
                   ),
                   child: ElevatedButton.icon(
-                    onPressed: () =>
-                        _showMsg('Cảm ơn đã ủng hộ tác giả!', 'Ủng hộ'),
+                    onPressed: () {
+                      Process.start('cmd', [
+                        '/c',
+                        'start',
+                        '',
+                        'https://tinyurl.com/gmtpcdonate',
+                      ]);
+                    },
                     icon: Icon(Icons.favorite_border, size: d(15)),
                     label: Text(
                       'Ủng hộ tác giả',
