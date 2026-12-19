@@ -199,7 +199,9 @@ class _MainWindowState extends State<MainWindow> {
     _initRust();
     _initVisible();
     _loadSysInfo();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _autoScaleToFitScreen(),
+    );
   }
 
   Future<void> _loadSysInfo() async {
@@ -534,17 +536,64 @@ Write-Output $mbText
     }
   }
 
+  Future<void> _autoScaleToFitScreen() async {
+    if (!mounted) return;
+    if (_visibleSize == null) {
+      final visible = await getVisibleDisplay();
+      _visibleSize = visible.visibleSize;
+      _visiblePosition = visible.visiblePosition;
+    }
+    if (!mounted) return;
+    final vis = _visibleSize ?? const Size(1280, 720);
+    final items = _currentTabItems();
+
+    // Tính chiều cao nội dung ở scale 1.0
+    final curScale = _scaleFactor;
+    final gridH1 = _measuredGridHeight(items) / curScale;
+    final headerH1 = (_heightOf(_headerKey) ?? d(_headerH)) / curScale;
+    final tabsH1 =
+        (_heightOf(_tabsBlockKey) ?? (_isWindowsTab ? _subTabH + 4.0 : 0.0)) /
+            curScale;
+    final cmdH1 = _isSysInfoTab
+        ? 0.0
+        : ((_heightOf(_commandKey) ?? d(_commandH)) / curScale);
+    final footH1 = _isSysInfoTab
+        ? 0.0
+        : ((_heightOf(_footerKey) ?? d(_footerH)) / curScale);
+    final baseH = headerH1 + 8 + 16 + tabsH1 + 6 + gridH1 + cmdH1 + footH1;
+
+    const chromeH = 40.0;
+    const chromeW = 16.0;
+    final maxScaleH = (vis.height - chromeH) / baseH;
+    final maxScaleW = (vis.width - chromeW) / _designWidth;
+    final best = math.min(maxScaleH, maxScaleW).clamp(0.7, 2.0);
+    final snapped = (best * 20).floor() / 20.0;
+
+    if ((snapped - _scaleFactor).abs() >= 0.001) {
+      setState(() => _scaleFactor = snapped);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+  }
+
   void _selectTab(int index) {
     setState(() {
       _selectedTab = index;
       _selectedWindowsSubTab = 0;
+      _scaleFactor = 1.0;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _autoScaleToFitScreen(),
+    );
   }
 
   void _selectWindowsSubTab(int index) {
-    setState(() => _selectedWindowsSubTab = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+    setState(() {
+      _selectedWindowsSubTab = index;
+      _scaleFactor = 1.0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _autoScaleToFitScreen(),
+    );
   }
 
   // ===================== Chọn app / cài đặt =====================
