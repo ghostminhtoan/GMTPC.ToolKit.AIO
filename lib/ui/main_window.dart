@@ -811,6 +811,10 @@ Write-Output $mbText
   }
 
   void _runSubAction(AppItem item, SubAction sa) {
+    if (sa.id == 'BtnFixIDMExtension') {
+      _fixIdmExtension(sa.urls);
+      return;
+    }
     switch (sa.type) {
       case SubActionType.openUrls:
         for (final url in sa.urls) {
@@ -841,6 +845,38 @@ Write-Output $mbText
       case SubActionType.defenderControl:
         _runDefenderControl();
         break;
+    }
+  }
+
+  Future<void> _fixIdmExtension(List<String> urls) async {
+    if (mounted) {
+      setState(() => _statusText = 'Đang tắt và mở lại IDM để fix extension...');
+    }
+    try {
+      await Process.run('taskkill', ['/f', '/im', 'IDMan.exe']);
+    } catch (_) {}
+    await Future.delayed(const Duration(seconds: 1));
+
+    final pf86 = Platform.environment['ProgramFiles(x86)'] ?? r'C:\Program Files (x86)';
+    final pf = Platform.environment['ProgramFiles'] ?? r'C:\Program Files';
+    final candidates = [
+      '$pf86\\Internet Download Manager\\IDMan.exe',
+      '$pf\\Internet Download Manager\\IDMan.exe',
+    ];
+    for (final path in candidates) {
+      if (await File(path).exists()) {
+        try {
+          await Process.start(path, [], mode: ProcessStartMode.detached);
+        } catch (_) {}
+        break;
+      }
+    }
+
+    for (final url in urls) {
+      _openUrl(url);
+    }
+    if (mounted) {
+      setState(() => _statusText = 'Đã khởi động lại IDM và mở trang cài extension.');
     }
   }
 

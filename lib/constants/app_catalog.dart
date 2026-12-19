@@ -25,10 +25,10 @@ class AppCatalog {
         ),
         SubAction(
           id: 'BtnCrackIDM',
-          label: 'Cờ rắck IDM',
+          label: 'IDM rabbit',
           type: SubActionType.downloadAndRun,
-          url: 'https://github.com/ghostminhtoan/MMT/releases/download/activate/IDM_6.4x_Crack.exe',
-          fileName: 'IDM_6.4x_Crack.exe',
+          url: 'https://github.com/ghostminhtoan/MMT/releases/download/activate/IDM_6.4x_rabbit.exe',
+          fileName: 'IDM_6.4x_rabbit.exe',
         ),
       ],
     ),
