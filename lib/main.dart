@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
+
 import 'ui/main_window.dart';
 import 'window_fit.dart';
 
@@ -13,7 +14,10 @@ void main() async {
   await windowManager.setTitle('GMTPC Tools');
   await windowManager.setBackgroundColor(const Color(0xFF0F0F0F));
   await windowManager.setMinimumSize(const Size(560, 420));
-  await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+  await windowManager.setTitleBarStyle(
+    TitleBarStyle.hidden,
+    windowButtonVisibility: false,
+  );
   await windowManager.setResizable(true);
   await windowManager.setMaximizable(false); // tắt nút maximize (giống WPF)
 
@@ -68,9 +72,9 @@ class GMTPCToolKitApp extends StatelessWidget {
           titleMedium: TextStyle(color: Color(0xFFE6E6E6), fontSize: 13),
         ),
         checkboxTheme: CheckboxThemeData(
-          checkColor: MaterialStateProperty.all(Colors.white),
-          fillColor: MaterialStateProperty.resolveWith<Color>((states) {
-            if (states.contains(MaterialState.selected)) {
+          checkColor: WidgetStateProperty.all(Colors.white),
+          fillColor: WidgetStateProperty.resolveWith<Color>((states) {
+            if (states.contains(WidgetState.selected)) {
               return const Color(0xFF005FB8);
             }
             return const Color(0xFF1F1F1F);

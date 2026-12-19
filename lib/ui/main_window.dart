@@ -111,7 +111,7 @@ class _MainWindowState extends State<MainWindow> {
   ];
 
   // ===================== Trạng thái =====================
-  int _selectedTab = 5; // mở mặc định tab System (giống ảnh mẫu)
+  int _selectedTab = 0; // mặc định mở tab System Information
   int _selectedWindowsSubTab = 0;
   final Map<String, bool> _checked = {};
 
@@ -142,6 +142,13 @@ class _MainWindowState extends State<MainWindow> {
   String _buildText = '';
   int _segmentCount = 16;
   int _activeSegments = 0;
+
+  // Thông tin hệ thống (GPU, CPU, RAM, Mainboard)
+  bool _sysInfoLoaded = false;
+  String _gpuInfo = 'Đang tải thông tin GPU...';
+  String _cpuInfo = 'Đang tải thông tin CPU...';
+  String _ramInfo = 'Đang tải thông tin RAM...';
+  String _mbInfo = 'Đang tải thông tin Mainboard...';
 
   final ProcessBridge _bridge = ProcessBridge();
   bool _rustLoaded = false;
@@ -190,7 +197,113 @@ class _MainWindowState extends State<MainWindow> {
     _initDrives();
     _initRust();
     _initVisible();
+    _loadSysInfo();
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoFitWindow());
+  }
+
+  Future<void> _loadSysInfo() async {
+    if (_sysInfoLoaded) return;
+    _sysInfoLoaded = true;
+    const script = r'''
+$ErrorActionPreference = 'SilentlyContinue'
+$gpus = Get-CimInstance Win32_VideoController
+$gpuText = ($gpus | ForEach-Object -Begin { $i = 1 } -Process {
+  $vram = if ($_.AdapterRAM) { "{0:N2} GB" -f ($_.AdapterRAM / 1GB) } else { "N/A" }
+  "=== GPU $i ===`nTên: $($_.Name)`nDriver Version: $($_.DriverVersion)`nDisplay memory (VRAM): $vram`nVideo Processor: $($_.VideoProcessor)`nĐộ phân giải: $($_.CurrentHorizontalResolution) x $($_.CurrentVerticalResolution)"
+  $i++
+}) -join "`n`n"
+
+$cpus = Get-CimInstance Win32_Processor
+$cpuText = ($cpus | ForEach-Object -Begin { $i = 1 } -Process {
+  $arch = switch ($_.Architecture) { 9 { "x64" } 0 { "x86" } 12 { "ARM64" } default { $_.Architecture } }
+  "=== CPU $i ===`nTên: $($_.Name)`nHãng sản xuất: $($_.Manufacturer)`nKiến trúc: $arch`nSocket: $($_.SocketDesignation)`nSố nhân: $($_.NumberOfCores)`nSố luồng: $($_.NumberOfLogicalProcessors)`nBase clock: $($_.MaxClockSpeed) MHz`nXung hiện tại: $($_.CurrentClockSpeed) MHz`nCache L2: $($_.L2CacheSize) KB`nCache L3: $($_.L3CacheSize) KB`nVirtualization: $($_.VirtualizationFirmwareEnabled)"
+  $i++
+}) -join "`n`n"
+
+$rams = Get-CimInstance Win32_PhysicalMemory
+$totalRam = ($rams | Measure-Object -Property Capacity -Sum).Sum / 1GB
+$ramSlots = ($rams | ForEach-Object -Begin { $i = 1 } -Process {
+  $cap = "{0:N2} GB" -f ($_.Capacity / 1GB)
+  "=== RAM Slot $i ===`nDung lượng: $cap`nHãng sản xuất: $($_.Manufacturer)`nPart Number: $($_.PartNumber)`nSerial: $($_.SerialNumber)`nBank: $($_.BankLabel)`nVị trí: $($_.DeviceLocator)`nTốc độ: $($_.Speed) MHz"
+  $i++
+}) -join "`n`n"
+$ramText = "Tổng RAM vật lý: {0:N2} GB`n`n$ramSlots" -f $totalRam
+
+$mb = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1
+$cs = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1
+$mbText = "Hãng sản xuất: $($mb.Manufacturer)`nModel: $($mb.Product)`nSerial: $($mb.SerialNumber)`nVersion: $($mb.Version)`nTrạng thái: $($mb.Status)`n`nBIOS: $($bios.Manufacturer)`nBIOS Version: $($bios.SMBIOSBIOSVersion)`n`nSystem: $($cs.Manufacturer)`nSystem Model: $($cs.Model)"
+
+Write-Output "---GPU---"
+Write-Output $gpuText
+Write-Output "---CPU---"
+Write-Output $cpuText
+Write-Output "---RAM---"
+Write-Output $ramText
+Write-Output "---MB---"
+Write-Output $mbText
+''';
+    try {
+      final res = await Process.run('powershell', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        script,
+      ]);
+      if (!mounted) return;
+      final out = res.stdout.toString();
+      String extract(String start, String? end) {
+        final sIdx = out.indexOf(start);
+        if (sIdx < 0) return 'Không có dữ liệu';
+        final from = sIdx + start.length;
+        final eIdx = end != null ? out.indexOf(end, from) : out.length;
+        final slice = (eIdx > from ? out.substring(from, eIdx) : out.substring(from)).trim();
+        return slice.isEmpty ? 'Không có dữ liệu' : slice;
+      }
+
+      setState(() {
+        _gpuInfo = extract('---GPU---', '---CPU---');
+        _cpuInfo = extract('---CPU---', '---RAM---');
+        _ramInfo = extract('---RAM---', '---MB---');
+        _mbInfo = extract('---MB---', null);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gpuInfo = 'Lỗi đọc GPU: $e';
+        _cpuInfo = 'Lỗi đọc CPU: $e';
+        _ramInfo = 'Lỗi đọc RAM: $e';
+        _mbInfo = 'Lỗi đọc Mainboard: $e';
+      });
+    }
+  }
+
+  Future<void> _restartToBios() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _cardBg,
+        title: Text('Restart to BIOS', style: TextStyle(color: _textPrimary)),
+        content: Text(
+          'Máy tính sẽ khởi động lại ngay và vào thẳng BIOS/UEFI. Tiếp tục?',
+          style: TextStyle(color: _textPrimary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            child: const Text('Khởi động lại', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await Process.run('shutdown', ['/r', '/fw', '/t', '0']);
+    }
   }
 
   Future<void> _initVisible() async {
@@ -1048,18 +1161,25 @@ class _MainWindowState extends State<MainWindow> {
                 colors: [_bg1, _bg2, _bg3],
               ),
             ),
-            child: Row(
+            child: Column(
               children: [
-                _buildSidebar(),
+                _buildTitleBar(),
                 Expanded(
-                  child: Column(
+                  child: Row(
                     children: [
-                      _buildTopBar(),
-                      Expanded(child: _buildTabsPanel()),
-                      if (!_isSysInfoTab) ...[
-                        _buildCommandBar(),
-                        _buildFooter(),
-                      ],
+                      _buildSidebar(),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _buildTopBar(),
+                            Expanded(child: _buildTabsPanel()),
+                            if (!_isSysInfoTab) ...[
+                              _buildCommandBar(),
+                              _buildFooter(),
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1080,6 +1200,69 @@ class _MainWindowState extends State<MainWindow> {
         borderRadius: BorderRadius.circular(d(12)),
       ),
       child: child,
+    );
+  }
+
+  // ----- Custom Title Bar (nút Close luôn màu đỏ) -----
+  Widget _buildTitleBar() {
+    return Container(
+      height: d(32),
+      color: _isDark ? const Color(0xFF090D16) : const Color(0xFFE2E8F0),
+      child: Row(
+        children: [
+          Expanded(
+            child: DragToMoveArea(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: d(12)),
+                child: Row(
+                  children: [
+                    Icon(Icons.flutter_dash, size: d(15), color: accentCyan),
+                    SizedBox(width: d(8)),
+                    Text(
+                      'GMTPC Tools',
+                      style: TextStyle(
+                        color: _textPrimary,
+                        fontSize: d(12),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Nút Minimize
+          InkWell(
+            onTap: () => windowManager.minimize(),
+            child: SizedBox(
+              width: d(44),
+              height: d(32),
+              child: Icon(
+                Icons.remove,
+                size: d(16),
+                color: _textPrimary,
+              ),
+            ),
+          ),
+          // Nút Close luôn màu đỏ kể cả khi không hover
+          Material(
+            color: const Color(0xFFDC2626),
+            child: InkWell(
+              onTap: () => windowManager.close(),
+              hoverColor: const Color(0xFFB91C1C),
+              child: SizedBox(
+                width: d(46),
+                height: d(32),
+                child: Icon(
+                  Icons.close,
+                  size: d(16),
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1593,17 +1776,147 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   Widget _buildSysInfo() {
-    final user = Platform.environment['USERNAME'] ?? '';
-    final computer = Platform.environment['COMPUTERNAME'] ?? '';
-    return SingleChildScrollView(
+    return Padding(
+      padding: EdgeInsets.only(bottom: d(12)),
+      child: Column(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _sysInfoCard(
+                    title: 'GPU',
+                    content: _gpuInfo,
+                    borderColor: const Color(0xFF0EA5E9),
+                    bgTint: _isDark
+                        ? const Color(0xFF0C2233)
+                        : const Color(0xFFF0F9FF),
+                  ),
+                ),
+                SizedBox(width: d(10)),
+                Expanded(
+                  child: _sysInfoCard(
+                    title: 'CPU',
+                    content: _cpuInfo,
+                    borderColor: const Color(0xFF8B5CF6),
+                    bgTint: _isDark
+                        ? const Color(0xFF1A1633)
+                        : const Color(0xFFF5F3FF),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: d(10)),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _sysInfoCard(
+                    title: 'RAM',
+                    content: _ramInfo,
+                    borderColor: const Color(0xFF10B981),
+                    bgTint: _isDark
+                        ? const Color(0xFF0D241C)
+                        : const Color(0xFFECFDF5),
+                  ),
+                ),
+                SizedBox(width: d(10)),
+                Expanded(
+                  child: _sysInfoCard(
+                    title: 'Mainboard',
+                    content: _mbInfo,
+                    borderColor: const Color(0xFFF59E0B),
+                    bgTint: _isDark
+                        ? const Color(0xFF26190D)
+                        : const Color(0xFFFFFBEB),
+                    headerAction: SizedBox(
+                      height: d(24),
+                      child: ElevatedButton(
+                        onPressed: _restartToBios,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFB91C1C),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: EdgeInsets.symmetric(horizontal: d(10)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(d(4)),
+                          ),
+                        ),
+                        child: Text(
+                          'Restart to BIOS',
+                          style: TextStyle(fontSize: d(10.5)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sysInfoCard({
+    required String title,
+    required String content,
+    required Color borderColor,
+    required Color bgTint,
+    Widget? headerAction,
+  }) {
+    return Container(
       padding: EdgeInsets.all(d(10)),
-      child: Text(
-        'GMTPC Tools\n'
-        'Máy tính: $computer\n'
-        'Người dùng: $user\n'
-        'Hệ điều hành: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}\n'
-        'Thư mục tạm: $_tempFolder',
-        style: TextStyle(color: textLight, fontSize: d(12), height: 1.5),
+      decoration: BoxDecoration(
+        color: bgTint,
+        borderRadius: BorderRadius.circular(d(8)),
+        border: Border.all(color: borderColor.withAlpha(_isDark ? 160 : 180)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  color: _textPrimary,
+                  fontSize: d(12.5),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              if (headerAction != null) ...[
+                SizedBox(width: d(12)),
+                headerAction,
+              ],
+            ],
+          ),
+          SizedBox(height: d(6)),
+          Expanded(
+            child: Container(
+              padding: EdgeInsets.all(d(8)),
+              decoration: BoxDecoration(
+                color: _isDark
+                    ? Colors.black.withAlpha(70)
+                    : Colors.white.withAlpha(200),
+                borderRadius: BorderRadius.circular(d(6)),
+                border: Border.all(color: borderColor.withAlpha(90)),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  content,
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontFamily: 'Consolas',
+                    fontSize: d(11.5),
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
