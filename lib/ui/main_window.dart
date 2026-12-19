@@ -75,21 +75,16 @@ class _MainWindowState extends State<MainWindow> {
   static const double _chromeH = 40; // title bar + viền cửa sổ
   static const double _rowH = 44;
   static const double _subRowH = 74; // hàng có nút phụ trong card
-  static const double _sidebarBaseH = 616; // chiều cao tối thiểu để hiện full 12 tab menu + header + footer sidebar
+  static const double _sidebarBaseH = 440; // chiều cao tối thiểu để hiện full 7 tab menu + header + footer sidebar
   static const int _cols = 3;
 
   static const List<String> _mainTabs = [
     'System Information',
     'Popular',
-    'Office',
-    'Subtitle',
-    'Multimedia',
-    'System',
-    'Partition',
-    'Gaming',
-    'Driver',
-    'Browser',
-    'Remote Desktop',
+    'Office & Browser',
+    'Media & Subtitle',
+    'System & Partition',
+    'Gaming & Remote',
     'Windows',
   ];
 
@@ -418,9 +413,47 @@ Write-Output $mbText
   // ===================== Auto-fit cửa sổ =====================
 
   List<AppItem> _currentTabItems() {
-    final base = _isWindowsTab
-        ? AppCatalog.byCategory(_windowsSubTabs[_selectedWindowsSubTab])
-        : AppCatalog.byCategory(_mainTabs[_selectedTab]);
+    final List<AppItem> base;
+    switch (_selectedTab) {
+      case 1:
+        base = AppCatalog.byCategory('Popular');
+        break;
+      case 2:
+        base = [
+          ...AppCatalog.byCategory('Office'),
+          ...AppCatalog.byCategory('Browser'),
+        ];
+        break;
+      case 3:
+        base = [
+          ...AppCatalog.byCategory('Multimedia'),
+          ...AppCatalog.byCategory('Subtitle'),
+        ];
+        break;
+      case 4:
+        base = [
+          ...AppCatalog.byCategory('System'),
+          ...AppCatalog.byCategory('Partition'),
+          ...AppCatalog.byCategory('Driver'),
+        ];
+        break;
+      case 5:
+        base = [
+          ...AppCatalog.byCategory('Gaming'),
+          ...AppCatalog.byCategory('Remote Desktop'),
+        ];
+        break;
+      case 6:
+        base = [
+          ...AppCatalog.byCategory('Windows Setup'),
+          ...AppCatalog.byCategory('Windows - Microsoft'),
+          ...AppCatalog.byCategory('Windows Mod MMT'),
+        ];
+        break;
+      default:
+        base = const [];
+        break;
+    }
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return base;
     return base
@@ -1379,24 +1412,14 @@ Write-Output $mbText
       case 1:
         return Icons.star_border_rounded;
       case 2:
-        return Icons.description_outlined;
+        return Icons.work_outline_rounded;
       case 3:
-        return Icons.subtitles_outlined;
-      case 4:
         return Icons.video_library_outlined;
-      case 5:
+      case 4:
         return Icons.settings_outlined;
-      case 6:
-        return Icons.storage_outlined;
-      case 7:
+      case 5:
         return Icons.sports_esports_outlined;
-      case 8:
-        return Icons.memory_outlined;
-      case 9:
-        return Icons.public_outlined;
-      case 10:
-        return Icons.desktop_windows_outlined;
-      case 11:
+      case 6:
         return Icons.window_outlined;
       default:
         return Icons.apps_rounded;
@@ -1804,25 +1827,14 @@ Write-Output $mbText
     );
   }
 
-  // ----- Lưới + Windows Sub-tabs -----
+  // ----- Lưới -----
   Widget _buildTabsPanel() {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: d(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_isWindowsTab)
-            Container(
-              key: _tabsBlockKey,
-              margin: EdgeInsets.only(bottom: d(8)),
-              child: _buildTabRow(
-                _windowsSubTabs,
-                _selectedWindowsSubTab,
-                _selectWindowsSubTab,
-              ),
-            )
-          else
-            SizedBox(key: _tabsBlockKey, height: 0),
+          SizedBox(key: _tabsBlockKey, height: 0),
           Expanded(child: _buildGridFrame()),
         ],
       ),
